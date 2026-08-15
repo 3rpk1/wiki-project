@@ -1,0 +1,5 @@
+FROM apache/spark:4.1.2-python3
+
+EXPOSE 15002
+
+CMD ["/opt/spark/sbin/start-connect-server.sh", "--wait"]

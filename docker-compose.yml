@@ -1,0 +1,39 @@
+services:
+
+  spark:
+    build:
+      context: .
+      dockerfile: docker/spark/dockerfile
+
+    container_name: wiki-spark
+
+    ports:
+      - "15002:15002"
+
+    volumes:
+      - ./data:/data
+      - ./spark/jobs:/opt/spark/jobs
+
+
+  airflow:
+    build:
+      context: .
+      dockerfile: docker/airflow/dockerfile
+
+    container_name: wiki-airflow
+
+    depends_on:
+      - spark
+
+    ports:
+      - "8082:8080"
+
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags
+      - ./data:/data
+      - ./spark/jobs:/opt/spark/jobs
+
+    environment:
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+
+    command: airflow standalone

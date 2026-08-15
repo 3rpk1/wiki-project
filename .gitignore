@@ -1,0 +1,55 @@
+# .gitignore
+
+# Python
+__pycache__/
+*.py[cod]
+*.so
+
+# Virtual environments
+.venv/
+
+
+# Jupyter
+.ipynb_checkpoints/
+
+# macOS
+.DS_Store
+
+# IDE
+.vscode/
+.idea/
+
+# Python tooling
+.pytest_cache/
+.mypy_cache/
+
+# Logs
+*.log
+logs/
+
+# Airflow
+airflow/logs/
+airflow/airflow.cfg
+airflow/webserver_config.py
+
+# Spark
+spark-warehouse/
+metastore_db/
+derby.log
+
+# Data
+data/raw/
+
+# DVC cache
+.dvc/cache/
+
+# Generated output
+output/
+outputs/
+results/
+tmp/
+
+# Secrets
+.env
+*.pem
+*.key
