@@ -15,3 +15,18 @@ Side note: The project is similar to a problem definition in our domain (aerospa
 docker logs wiki-airflow 2>&1 | grep -A 5 -B 5 "password"
 
 Airflow data processing dag can be started with this command: 
+
+
+**Git:**
+git diff --cached --stat
+
+
+
+# project idea:
+We'll do k-means clustering on the embedding space of the summary of the science wikipedia articles which are now saved in the data/processed. And then when user enter a query we'll create embedding for that and do cosine similarity search only in that cluster thereby reducing search time. 
+
+* k-means models is the one we are training. 
+
+* We'll embeddings generate useing the all-mini-lm for the 60,000 wiki science articles inside data processed/wiki/title_summary is the parquet file.
+
+* For the user query also, we'll generate embeddings in the same manner using all-mini-lm. *And to predict the cluster, we'll use our trained k-means model.predict(), we'll deploy this k-means model in flask or fastapi*

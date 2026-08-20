@@ -1,104 +1,193 @@
 import argparse
-import re
 
-import spacy
-from pyspark.sql import SparkSession, functions as F, types as T
+from pyspark.sql import SparkSession, functions as F
 
 
-_nlp = None
+def get_spark(spark_url):
+    return (
+        SparkSession.builder
+        .remote(spark_url)
+        .appName("Wikipedia-Clean-Lead-Articles")
+        .getOrCreate()
+    )
 
 
-def clean_wikitext(text):
-    if text is None:
-        return ""
+def run(
+    input_path,
+    out_path,
+    spark_url="sc://spark:15002",
+    min_summary_chars=20,
+):
+    spark = get_spark(spark_url)
 
-    text = re.sub(r"<!--.*?-->", " ", text, flags=re.S)
-    text = re.sub(r"<ref[^>]*>.*?</ref>", " ", text, flags=re.I | re.S)
-    text = re.sub(r"<ref[^>]*/>", " ", text, flags=re.I)
-    text = re.sub(r"<[^>]+>", " ", text)
+    try:
+        pages = spark.read.parquet(input_path)
 
-    for _ in range(3):
-        text = re.sub(r"\{\{[^{}]*\}\}", " ", text, flags=re.S)
+        # Everything before the first section heading is treated as the lead.
+        lead_pattern = r"(?s)\A(.*?)(?:\r?\n)=="
 
-    text = re.sub(r"\[\[(?:File|Image):[^\]]*\]\]", " ", text, flags=re.I)
-    text = re.sub(r"\[\[(?:Category):[^\]]*\]\]", " ", text, flags=re.I)
-    text = re.sub(r"\[\[([^\]|]+)\|([^\]]+)\]\]", r"\2", text)
-    text = re.sub(r"\[\[([^\]]+)\]\]", r"\1", text)
+        cleaned = (
+            pages
+            .filter(F.col("namespace") == 0)
+            .filter(~F.col("is_redirect"))
+            .filter(F.col("wikitext").isNotNull())
+            .filter(~F.col("wikitext").rlike(r"(?i)^\s*#redirect\b"))
 
-    text = re.sub(r"\[(https?://[^\s\]]+)\s+([^\]]+)\]", r"\2", text)
-    text = re.sub(r"https?://\S+", " ", text)
+            # Extract lead.
+            .withColumn(
+                "summary",
+                F.regexp_extract(
+                    F.col("wikitext"),
+                    lead_pattern,
+                    1,
+                ),
+            )
 
-    text = re.sub(r"'{2,5}", "", text)
-    text = re.sub(r"^\s*=+\s*(.*?)\s*=+\s*$", r"\1", text, flags=re.M)
+            # Decode XML/HTML entities BEFORE removing comments/tags.
+            .withColumn("summary", F.regexp_replace("summary", r"&lt;", "<"))
+            .withColumn("summary", F.regexp_replace("summary", r"&gt;", ">"))
+            .withColumn("summary", F.regexp_replace("summary", r"&quot;", '"'))
+            .withColumn("summary", F.regexp_replace("summary", r"&apos;", "'"))
+            .withColumn("summary", F.regexp_replace("summary", r"&nbsp;", " "))
+            .withColumn("summary", F.regexp_replace("summary", r"&amp;", "&"))
 
-    text = re.sub(r"^\s*[|!].*$", " ", text, flags=re.M)
-    text = re.sub(r"^\s*[-*#]+\s*", "", text, flags=re.M)
-    text = re.sub(r"\s+", " ", text)
-    return text.strip()
+            # Remove HTML comments.
+            .withColumn(
+                "summary",
+                F.regexp_replace(
+                    F.col("summary"),
+                    r"(?s)<!--.*?-->",
+                    " ",
+                ),
+            )
 
+            # Remove references.
+            .withColumn(
+                "summary",
+                F.regexp_replace(
+                    F.col("summary"),
+                    r"(?is)<ref\b[^>]*>.*?</ref>",
+                    " ",
+                ),
+            )
+            .withColumn(
+                "summary",
+                F.regexp_replace(
+                    F.col("summary"),
+                    r"(?is)<ref\b[^>]*/>",
+                    " ",
+                ),
+            )
 
-def get_nlp():
-    global _nlp
-    if _nlp is None:
-        _nlp = spacy.load("en_core_web_sm", disable=["tagger", "ner", "lemmatizer", "textcat"])
-    return _nlp
+            # Remove image/file links entirely.
+            .withColumn(
+                "summary",
+                F.regexp_replace(
+                    F.col("summary"),
+                    r"(?is)\[\[(?:File|Image):[^\]]+\]\]",
+                    " ",
+                ),
+            )
 
+            # Remove innermost/simple templates. Repeat to handle
+            # common nested infobox/taxobox structures.
+            .withColumn("summary", F.regexp_replace("summary", r"\{\{[^{}]*\}\}", " "))
+            .withColumn("summary", F.regexp_replace("summary", r"\{\{[^{}]*\}\}", " "))
+            .withColumn("summary", F.regexp_replace("summary", r"\{\{[^{}]*\}\}", " "))
+            .withColumn("summary", F.regexp_replace("summary", r"\{\{[^{}]*\}\}", " "))
+            .withColumn("summary", F.regexp_replace("summary", r"\{\{[^{}]*\}\}", " "))
+            .withColumn("summary", F.regexp_replace("summary", r"\{\{[^{}]*\}\}", " "))
+            .withColumn("summary", F.regexp_replace("summary", r"\{\{[^{}]*\}\}", " "))
+            .withColumn("summary", F.regexp_replace("summary", r"\{\{[^{}]*\}\}", " "))
 
-def split_and_fix_sentences(text):
-    if not text:
-        return []
+            # Convert ordinary wiki links.
+            .withColumn(
+                "summary",
+                F.regexp_replace(
+                    F.col("summary"),
+                    r"\[\[([^\]|]+)\|([^\]]+)\]\]",
+                    r"$2",
+                ),
+            )
+            .withColumn(
+                "summary",
+                F.regexp_replace(
+                    F.col("summary"),
+                    r"\[\[([^\]]+)\]\]",
+                    r"$1",
+                ),
+            )
 
-    nlp = get_nlp()
-    doc = nlp(text)
+            # Remove bold/italic markup.
+            .withColumn(
+                "summary",
+                F.regexp_replace(
+                    F.col("summary"),
+                    r"'{2,5}",
+                    "",
+                ),
+            )
 
-    sentences = []
-    for sent in doc.sents:
-        current = str(sent).strip()
-        if not current:
-            continue
+            # Remove remaining HTML tags.
+            .withColumn(
+                "summary",
+                F.regexp_replace(
+                    F.col("summary"),
+                    r"(?is)<[^>]+>",
+                    " ",
+                ),
+            )
 
-        if sentences and sentences[-1][-1] not in ".!?":
-            sentences[-1] += " " + current
-        else:
-            sentences.append(current)
+            # Remove a few common leftover template artifacts.
+            .withColumn(
+                "summary",
+                F.regexp_replace(
+                    F.col("summary"),
+                    r"(?m)^\s*[\|\}]\s*",
+                    " ",
+                ),
+            )
 
-    return sentences
+            # Normalize whitespace.
+            .withColumn(
+                "summary",
+                F.trim(
+                    F.regexp_replace(
+                        F.col("summary"),
+                        r"\s+",
+                        " ",
+                    )
+                ),
+            )
+            .filter(F.length("summary") >= min_summary_chars)
+            .select("page_id", "title", "summary")
+            .dropDuplicates(["page_id"])
+        )
 
+        cleaned.write.mode("overwrite").parquet(out_path)
 
-clean_udf = F.udf(clean_wikitext, T.StringType())
-sentence_udf = F.udf(split_and_fix_sentences, T.ArrayType(T.StringType()))
+        print(f"Wrote cleaned dataset to {out_path}")
+        return True
+
+    finally:
+        spark.stop()
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("input", help="Extracted articles Parquet directory")
-    parser.add_argument("out", help="Output directory for cleaned articles")
-    parser.add_argument("--min-chars", type=int, default=300)
-    parser.add_argument("--min-sentences", type=int, default=2)
+    parser.add_argument("input")
+    parser.add_argument("out")
+    parser.add_argument("--spark-url", default="sc://spark:15002")
+    parser.add_argument("--min-summary-chars", type=int, default=20)
+
     args = parser.parse_args()
 
-    spark = (
-        SparkSession.builder
-        .appName("Wikipedia-Clean-Articles")
-        .getOrCreate()
+    run(
+        input_path=args.input,
+        out_path=args.out,
+        spark_url=args.spark_url,
+        min_summary_chars=args.min_summary_chars,
     )
-    spark.sparkContext.setLogLevel("WARN")
-
-    articles = spark.read.parquet(args.input)
-
-    cleaned = (
-        articles
-        .withColumn("clean_text", clean_udf("wikitext"))
-        .filter(F.length("clean_text") >= args.min_chars)
-        .withColumn("sentences", sentence_udf("clean_text"))
-        .withColumn("sentence_count", F.size("sentences"))
-        .filter(F.col("sentence_count") >= args.min_sentences)
-        .select("page_id", "title", "clean_text", "sentences", "sentence_count")
-    )
-
-    cleaned.write.mode("overwrite").parquet(args.out)
-
-    spark.stop()
 
 
 if __name__ == "__main__":

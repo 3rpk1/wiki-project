@@ -1,0 +1,27 @@
+<ns0:page xmlns:ns0="http://www.mediawiki.org/xml/export-0.11/">
+    <ns0:title>AssistiveTechnology</ns0:title>
+    <ns0:ns>0</ns0:ns>
+    <ns0:id>23</ns0:id>
+    <ns0:redirect title="Assistive technology" />
+    <ns0:revision>
+      <ns0:id>1367015546</ns0:id>
+      <ns0:parentid>783865310</ns0:parentid>
+      <ns0:timestamp>2026-07-31T12:29:37Z</ns0:timestamp>
+      <ns0:contributor>
+        <ns0:username>Graham87</ns0:username>
+        <ns0:id>194203</ns0:id>
+      </ns0:contributor>
+      <ns0:minor />
+      <ns0:comment>1 revision imported: import old edit from [[nost:AssistiveTechnology]]</ns0:comment>
+      <ns0:origin>783865310</ns0:origin>
+      <ns0:model>wikitext</ns0:model>
+      <ns0:format>text/x-wiki</ns0:format>
+      <ns0:text bytes="88" sha1="f0x0fdqkexsha1xdm4wiuw302xhw2yc" xml:space="preserve">#REDIRECT [[Assistive_technology]]
+
+{{Redirect category shell|1=
+{{R from CamelCase}}
+}}</ns0:text>
+      <ns0:sha1>f0x0fdqkexsha1xdm4wiuw302xhw2yc</ns0:sha1>
+    </ns0:revision>
+  </ns0:page>
+  

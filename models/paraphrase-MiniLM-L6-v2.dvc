@@ -1,0 +1,6 @@
+outs:
+- md5: f2f003bf9b80249314a8b2998d691daf.dir
+  size: 91814063
+  nfiles: 11
+  hash: md5
+  path: paraphrase-MiniLM-L6-v2
