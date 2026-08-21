@@ -11,8 +11,8 @@ services:
       - "15002:15002"
 
     volumes:
-      - ./data:/data
-      - ./spark/jobs:/opt/spark/jobs
+      - ./data:/data:z
+      - ./spark/jobs:/opt/spark/jobs:z
 
 
   airflow:
@@ -29,11 +29,82 @@ services:
       - "8082:8080"
 
     volumes:
-      - ./airflow/dags:/opt/airflow/dags
-      - ./data:/data
-      - ./spark/jobs:/opt/spark/jobs
+      - ./airflow/dags:/opt/airflow/dags:z
+      - ./data:/data:z
+      - ./spark/jobs:/opt/spark/jobs:z
 
     environment:
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"
 
     command: airflow standalone
+
+
+  mlflow:
+    build:
+      context: .
+      dockerfile: docker/mlflow/dockerfile
+
+    container_name: wiki-mlflow
+
+    ports:
+      - "5000:5000"
+
+    volumes:
+      - mlflow-data:/mlflow
+
+    command: >
+      mlflow server
+      --host 0.0.0.0
+      --port 5000
+      --backend-store-uri sqlite:///mlflow/mlflow.db
+      --default-artifact-root /mlflow/artifacts
+
+
+  training:
+    build:
+      context: .
+      dockerfile: docker/training/dockerfile
+
+    container_name: wiki-training
+
+    depends_on:
+      - mlflow
+
+    volumes:
+      - ./data:/data:z
+      - ./models:/models:z
+      - ./src:/app/src:z
+
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+
+    # Container stays idle; you exec into it to run scripts
+    command: sleep infinity
+
+
+  app:
+    build:
+      context: .
+      dockerfile: docker/training/dockerfile
+
+    container_name: wiki-app
+
+    depends_on:
+      - mlflow
+
+    ports:
+      - "5001:5001"
+
+    volumes:
+      - ./data:/data:z
+      - ./models:/models:z
+      - ./src:/app/src:z
+
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+
+    command: python src/api/main.py
+
+
+volumes:
+  mlflow-data:
