@@ -1,0 +1,240 @@
+"""
+Extended Model Training — Sweep multiple algorithms and configurations.
+
+Usage:
+    python src/models/experiment_sweep.py              # run all experiments
+    python src/models/experiment_sweep.py --quick      # quick subset for testing
+
+Logs all runs to MLflow experiment "wiki-kmeans-clustering".
+
+Algorithms:
+    - KMeans (multiple k, n_init values)
+    - MiniBatchKMeans (faster, different batch sizes)
+    - KMeans + PCA dimensionality reduction
+    - Bisecting KMeans
+
+Reads:  /data/embeddings/corpus_embeddings.npy
+        /data/embeddings/metadata.parquet
+Writes: /models/kmeans/
+"""
+
+import argparse
+import os
+import time
+import numpy as np
+import pandas as pd
+import mlflow
+from joblib import dump
+from sklearn.cluster import KMeans, MiniBatchKMeans, BisectingKMeans
+from sklearn.decomposition import PCA
+from sklearn.metrics import (
+    silhouette_score,
+    calinski_harabasz_score,
+    davies_bouldin_score,
+)
+
+# ── Config ──────────────────────────────────────────────────────
+EMBEDDINGS_PATH = "/data/embeddings/corpus_embeddings.npy"
+METADATA_PATH = "/data/embeddings/metadata.parquet"
+OUTPUT_DIR = "/models/kmeans"
+EXPERIMENT_NAME = "wiki-kmeans-clustering"
+SILHOUETTE_SAMPLE = 20_000
+
+
+def compute_metrics(embeddings, labels, model, train_time):
+    """Compute clustering quality metrics."""
+    n = len(embeddings)
+    if n > SILHOUETTE_SAMPLE:
+        rng = np.random.RandomState(42)
+        idx = rng.choice(n, SILHOUETTE_SAMPLE, replace=False)
+        sil = silhouette_score(embeddings[idx], labels[idx])
+    else:
+        sil = silhouette_score(embeddings, labels)
+
+    ch = calinski_harabasz_score(embeddings, labels)
+    db = davies_bouldin_score(embeddings, labels)
+
+    unique, counts = np.unique(labels, return_counts=True)
+
+    return {
+        "silhouette_score": sil,
+        "calinski_harabasz_score": ch,
+        "davies_bouldin_score": db,
+        "inertia": float(model.inertia_),
+        "training_time_sec": train_time,
+        "min_cluster_size": int(counts.min()),
+        "max_cluster_size": int(counts.max()),
+        "mean_cluster_size": float(counts.mean()),
+        "std_cluster_size": float(counts.std()),
+    }
+
+
+def save_and_log(model, labels, metadata, run_name, params):
+    """Save model + assignments and log to MLflow."""
+    model_path = os.path.join(OUTPUT_DIR, f"{run_name}.joblib")
+    dump(model, model_path)
+    mlflow.log_artifact(model_path)
+
+    assignments = metadata.copy()
+    assignments["cluster"] = labels
+    assign_path = os.path.join(OUTPUT_DIR, f"{run_name}_assignments.parquet")
+    assignments.to_parquet(assign_path, index=False)
+    mlflow.log_artifact(assign_path)
+
+
+def run_experiment(name, model, embeddings, metadata, extra_params=None):
+    """Train a model, log everything to MLflow."""
+    params = extra_params or {}
+
+    with mlflow.start_run(run_name=name):
+        # Log params
+        mlflow.log_param("algorithm", type(model).__name__)
+        mlflow.log_param("n_clusters", model.n_clusters)
+        mlflow.log_param("n_samples", embeddings.shape[0])
+        mlflow.log_param("n_features", embeddings.shape[1])
+        mlflow.log_param("embedding_model", "all-MiniLM-L6-v2")
+        for k, v in params.items():
+            mlflow.log_param(k, v)
+
+        # Train
+        print(f"\n{'='*60}")
+        print(f"  {name}")
+        print(f"{'='*60}")
+
+        start = time.time()
+        model.fit(embeddings)
+        train_time = time.time() - start
+
+        labels = model.labels_
+        metrics = compute_metrics(embeddings, labels, model, train_time)
+
+        # Log metrics
+        for metric_name, val in metrics.items():
+            mlflow.log_metric(metric_name, val)
+
+        # Print
+        for metric_name, val in metrics.items():
+            print(f"  {metric_name}: {val}")
+
+        # Save
+        save_and_log(model, labels, metadata, name, params)
+
+        print(f"  ✓ Logged to MLflow")
+
+        return metrics
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--quick", action="store_true", help="Run a smaller subset")
+    args = parser.parse_args()
+
+    # ── Load data ───────────────────────────────────────────────
+    print("Loading embeddings...")
+    embeddings = np.load(EMBEDDINGS_PATH)
+    metadata = pd.read_parquet(METADATA_PATH)
+    print(f"  Shape: {embeddings.shape}")
+
+    os.makedirs(OUTPUT_DIR, exist_ok=True)
+    mlflow.set_experiment(EXPERIMENT_NAME)
+
+    results = []
+
+    # ─────────────────────────────────────────────────────────────
+    # 1. KMeans — sweep k values
+    # ─────────────────────────────────────────────────────────────
+    k_values = [20, 40, 50, 60, 80] if not args.quick else [30, 50]
+    for k in k_values:
+        m = run_experiment(
+            f"KMeans-k{k}",
+            KMeans(n_clusters=k, random_state=42, n_init=10, max_iter=300),
+            embeddings, metadata,
+            {"n_init": 10, "max_iter": 300},
+        )
+        results.append(("KMeans", k, m))
+
+    # ─────────────────────────────────────────────────────────────
+    # 2. KMeans — different n_init (stability check)
+    # ─────────────────────────────────────────────────────────────
+    for n_init in [5, 20]:
+        m = run_experiment(
+            f"KMeans-k50-ninit{n_init}",
+            KMeans(n_clusters=50, random_state=42, n_init=n_init, max_iter=300),
+            embeddings, metadata,
+            {"n_init": n_init, "max_iter": 300},
+        )
+        results.append(("KMeans-ninit", n_init, m))
+
+    # ─────────────────────────────────────────────────────────────
+    # 3. MiniBatchKMeans — faster, good for large data
+    # ─────────────────────────────────────────────────────────────
+    batch_sizes = [1024, 4096] if not args.quick else [1024]
+    for bs in batch_sizes:
+        for k in [50, 80]:
+            m = run_experiment(
+                f"MiniBatch-k{k}-bs{bs}",
+                MiniBatchKMeans(
+                    n_clusters=k, random_state=42,
+                    batch_size=bs, n_init=10, max_iter=300,
+                ),
+                embeddings, metadata,
+                {"batch_size": bs, "n_init": 10, "max_iter": 300, "variant": "MiniBatchKMeans"},
+            )
+            results.append(("MiniBatch", k, m))
+
+    # ─────────────────────────────────────────────────────────────
+    # 4. BisectingKMeans — hierarchical variant
+    # ─────────────────────────────────────────────────────────────
+    for k in ([50, 80] if not args.quick else [50]):
+        m = run_experiment(
+            f"Bisecting-k{k}",
+            BisectingKMeans(n_clusters=k, random_state=42, n_init=10),
+            embeddings, metadata,
+            {"variant": "BisectingKMeans", "n_init": 10},
+        )
+        results.append(("Bisecting", k, m))
+
+    # ─────────────────────────────────────────────────────────────
+    # 5. PCA + KMeans — reduce dimensionality first
+    # ─────────────────────────────────────────────────────────────
+    for n_components in ([64, 128] if not args.quick else [128]):
+        print(f"\n  Applying PCA (384 → {n_components})...")
+        pca = PCA(n_components=n_components, random_state=42)
+        embeddings_pca = pca.fit_transform(embeddings)
+        variance_retained = float(pca.explained_variance_ratio_.sum())
+        print(f"  Variance retained: {variance_retained:.4f}")
+
+        # Save PCA model
+        pca_path = os.path.join(OUTPUT_DIR, f"pca_{n_components}.joblib")
+        dump(pca, pca_path)
+
+        for k in [50, 80]:
+            m = run_experiment(
+                f"PCA{n_components}-KMeans-k{k}",
+                KMeans(n_clusters=k, random_state=42, n_init=10, max_iter=300),
+                embeddings_pca, metadata,
+                {
+                    "pca_components": n_components,
+                    "variance_retained": round(variance_retained, 4),
+                    "n_init": 10,
+                    "max_iter": 300,
+                    "variant": "PCA+KMeans",
+                },
+            )
+            results.append(("PCA+KMeans", k, m))
+
+    # ── Summary ─────────────────────────────────────────────────
+    print(f"\n{'='*60}")
+    print(f"  EXPERIMENT SWEEP COMPLETE — {len(results)} runs")
+    print(f"{'='*60}")
+
+    best = max(results, key=lambda x: x[2]["silhouette_score"])
+    print(f"  Best: {best[0]} k={best[1]}")
+    print(f"    silhouette:        {best[2]['silhouette_score']:.4f}")
+    print(f"    davies_bouldin:    {best[2]['davies_bouldin_score']:.4f}")
+    print(f"    training_time:     {best[2]['training_time_sec']:.1f}s")
+    print(f"\n  View all runs: http://localhost:5000")
+
+
+if __name__ == "__main__":
+    main()
