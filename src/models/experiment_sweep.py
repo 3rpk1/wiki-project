@@ -92,7 +92,6 @@ def run_experiment(name, model, embeddings, metadata, extra_params=None):
         mlflow.log_param("n_clusters", model.n_clusters)
         mlflow.log_param("n_samples", embeddings.shape[0])
         mlflow.log_param("n_features", embeddings.shape[1])
-        mlflow.log_param("embedding_model", "all-MiniLM-L6-v2")
         for k, v in params.items():
             mlflow.log_param(k, v)
 
@@ -127,18 +126,35 @@ def run_experiment(name, model, embeddings, metadata, extra_params=None):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--quick", action="store_true", help="Run a smaller subset")
+    parser.add_argument("--embeddings-dir", default=None,
+                        help="Path to embeddings directory (default: /data/embeddings)")
+    parser.add_argument("--experiment-name", default=None,
+                        help="MLflow experiment name (default: wiki-kmeans-clustering)")
     args = parser.parse_args()
 
+    emb_dir = args.embeddings_dir or os.path.dirname(EMBEDDINGS_PATH)
+    exp_name = args.experiment_name or EXPERIMENT_NAME
+    emb_path = os.path.join(emb_dir, "corpus_embeddings.npy")
+    meta_path = os.path.join(emb_dir, "metadata.parquet")
+
+    # figure out which embedding model based on directory name
+    if "paraphrase" in emb_dir:
+        emb_model_tag = "paraphrase-MiniLM-L6-v2"
+    else:
+        emb_model_tag = "all-MiniLM-L6-v2"
+
     # -- Load data -----------------------------------------------
-    print("Loading embeddings...")
-    embeddings = np.load(EMBEDDINGS_PATH)
-    metadata = pd.read_parquet(METADATA_PATH)
+    print(f"Loading embeddings from {emb_dir}...")
+    embeddings = np.load(emb_path)
+    metadata = pd.read_parquet(meta_path)
     print(f"  Shape: {embeddings.shape}")
+    print(f"  Embedding model: {emb_model_tag}")
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)
-    mlflow.set_experiment(EXPERIMENT_NAME)
+    mlflow.set_experiment(exp_name)
 
     results = []
+    base = {"embedding_model": emb_model_tag}
 
     # -------------------------------------------------------------
     # 1. KMeans -- sweep k values
@@ -149,7 +165,7 @@ def main():
             f"KMeans-k{k}",
             KMeans(n_clusters=k, random_state=42, n_init=10, max_iter=300),
             embeddings, metadata,
-            {"n_init": 10, "max_iter": 300},
+            {**base, "n_init": 10, "max_iter": 300},
         )
         results.append(("KMeans", k, m))
 
@@ -161,7 +177,7 @@ def main():
             f"KMeans-k50-ninit{n_init}",
             KMeans(n_clusters=50, random_state=42, n_init=n_init, max_iter=300),
             embeddings, metadata,
-            {"n_init": n_init, "max_iter": 300},
+            {**base, "n_init": n_init, "max_iter": 300},
         )
         results.append(("KMeans-ninit", n_init, m))
 
@@ -178,7 +194,7 @@ def main():
                     batch_size=bs, n_init=10, max_iter=300,
                 ),
                 embeddings, metadata,
-                {"batch_size": bs, "n_init": 10, "max_iter": 300, "variant": "MiniBatchKMeans"},
+                {**base, "batch_size": bs, "n_init": 10, "max_iter": 300, "variant": "MiniBatchKMeans"},
             )
             results.append(("MiniBatch", k, m))
 
@@ -190,7 +206,7 @@ def main():
             f"Bisecting-k{k}",
             BisectingKMeans(n_clusters=k, random_state=42, n_init=10),
             embeddings, metadata,
-            {"variant": "BisectingKMeans", "n_init": 10},
+            {**base, "variant": "BisectingKMeans", "n_init": 10},
         )
         results.append(("Bisecting", k, m))
 
@@ -204,8 +220,9 @@ def main():
         variance_retained = float(pca.explained_variance_ratio_.sum())
         print(f"  Variance retained: {variance_retained:.4f}")
 
-        # Save PCA model
-        pca_path = os.path.join(OUTPUT_DIR, f"pca_{n_components}.joblib")
+        # Save PCA model (tagged by embedding model to avoid overwrites)
+        tag = emb_model_tag.replace("-", "_")
+        pca_path = os.path.join(OUTPUT_DIR, f"pca_{n_components}_{tag}.joblib")
         dump(pca, pca_path)
 
         for k in [50, 80]:
@@ -214,7 +231,9 @@ def main():
                 KMeans(n_clusters=k, random_state=42, n_init=10, max_iter=300),
                 embeddings_pca, metadata,
                 {
+                    **base,
                     "pca_components": n_components,
+                    "pca_model_path": os.path.basename(pca_path),
                     "variance_retained": round(variance_retained, 4),
                     "n_init": 10,
                     "max_iter": 300,
