@@ -1,11 +1,11 @@
 """
-Science Explore — Semantic Search API
+Science Explore -- Semantic Search API
 
 Endpoints:
-    GET  /                  → Web UI
-    GET  /health            → Health check
-    POST /search            → Semantic search (JSON: {"query": "...", "top_k": 10})
-    GET  /metrics           → Prometheus metrics
+    GET  /                  -> Web UI
+    GET  /health            -> Health check
+    POST /search            -> Semantic search (JSON: {"query": "...", "top_k": 10})
+    GET  /metrics           -> Prometheus metrics
 
 Usage:
     python src/api/main.py
@@ -26,7 +26,7 @@ from prometheus_client import (
     CONTENT_TYPE_LATEST,
 )
 
-# ── Config ──────────────────────────────────────────────────────
+# -- Config ------------------------------------------------------
 EMBEDDINGS_PATH = os.getenv("EMBEDDINGS_PATH", "/data/embeddings/corpus_embeddings.npy")
 METADATA_PATH = os.getenv("METADATA_PATH", "/data/embeddings/metadata.parquet")
 KMEANS_MODEL_PATH = os.getenv("KMEANS_MODEL_PATH", "/models/kmeans/PCA64-KMeans-k50.joblib")
@@ -35,7 +35,7 @@ SENTENCE_MODEL_PATH = os.getenv("SENTENCE_MODEL_PATH", "/models/all-MiniLM-L6-v2
 SENTENCE_MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
 PORT = int(os.getenv("PORT", "5001"))
 
-# ── Prometheus metrics ──────────────────────────────────────────
+# -- Prometheus metrics ------------------------------------------
 REQUEST_COUNT = Counter(
     "search_requests_total",
     "Total search requests",
@@ -52,7 +52,7 @@ QUERY_RESULTS = Histogram(
     buckets=[0, 1, 3, 5, 10, 15, 20],
 )
 
-# ── App ─────────────────────────────────────────────────────────
+# -- App ---------------------------------------------------------
 app = Flask(__name__)
 
 
@@ -89,14 +89,24 @@ def load_resources():
         embeddings = pca.transform(embeddings)
 
     print(f"  Ready: {len(metadata)} articles, {kmeans.n_clusters} clusters, dim={embeddings.shape[1]}")
-    return embedder, pca, kmeans, embeddings, metadata
+
+    # also load plain kmeans for comparison endpoint
+    plain_kmeans_path = "/models/kmeans/KMeans-k50.joblib"
+    plain_kmeans = None
+    if os.path.isfile(plain_kmeans_path):
+        plain_kmeans = load(plain_kmeans_path)
+        print(f"  Plain KMeans loaded for /compare endpoint")
+
+    return embedder, pca, kmeans, plain_kmeans, embeddings, metadata
 
 
 # Load once at startup
-embedder, pca_model, kmeans, corpus_embeddings, metadata = load_resources()
+embedder, pca_model, kmeans, plain_kmeans, corpus_embeddings, metadata = load_resources()
+# also keep raw embeddings for plain model comparison
+raw_embeddings = np.load(os.getenv("EMBEDDINGS_PATH", "/data/embeddings/corpus_embeddings.npy"))
 
 
-# ── HTML Template ───────────────────────────────────────────────
+# -- HTML Template -----------------------------------------------
 HTML_TEMPLATE = """
 <!DOCTYPE html>
 <html lang="en">
@@ -372,6 +382,64 @@ def search():
         "results": results,
         "latency_ms": round(elapsed * 1000, 1),
     })
+
+
+@app.route("/compare", methods=["POST"])
+def compare():
+    """Run same query through both PCA+KMeans and plain KMeans, return side by side."""
+    data = request.get_json(silent=True) or {}
+    query = data.get("query", "").strip()
+    top_k = min(int(data.get("top_k", 5)), 20)
+
+    if not query:
+        return jsonify({"error": "query is required"}), 400
+
+    query_vec = embedder.encode([query], normalize_embeddings=True)
+
+    def search_with_model(model, embeddings, query_v, use_pca=False):
+        qv = query_v.copy()
+        if use_pca and pca_model is not None:
+            qv = pca_model.transform(qv)
+
+        dists = model.transform(qv)[0]
+        top_clusters = np.argsort(dists)[:3]
+        mask = np.isin(model.labels_, top_clusters)
+        idxs = np.where(mask)[0]
+        sims = cosine_similarity(qv, embeddings[idxs])[0]
+        top_local = np.argsort(sims)[::-1][:top_k]
+
+        results = []
+        for j in top_local:
+            gi = int(idxs[j])
+            row = metadata.iloc[gi]
+            results.append({
+                "title": row["title"],
+                "score": round(float(sims[j]), 4),
+            })
+        return results
+
+    response = {"query": query}
+
+    # PCA + KMeans (best model)
+    start = time.time()
+    response["pca_kmeans"] = {
+        "model": "PCA(64) + KMeans(k=50)",
+        "results": search_with_model(kmeans, corpus_embeddings, query_vec, use_pca=True),
+        "latency_ms": round((time.time() - start) * 1000, 1),
+    }
+
+    # plain KMeans
+    if plain_kmeans is not None:
+        start = time.time()
+        response["plain_kmeans"] = {
+            "model": "KMeans(k=50)",
+            "results": search_with_model(plain_kmeans, raw_embeddings, query_vec, use_pca=False),
+            "latency_ms": round((time.time() - start) * 1000, 1),
+        }
+    else:
+        response["plain_kmeans"] = {"error": "plain KMeans model not available"}
+
+    return jsonify(response)
 
 
 @app.route("/metrics", methods=["GET"])

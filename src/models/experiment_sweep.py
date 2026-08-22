@@ -1,5 +1,5 @@
 """
-Extended Model Training — Sweep multiple algorithms and configurations.
+Extended Model Training -- Sweep multiple algorithms and configurations.
 
 Usage:
     python src/models/experiment_sweep.py              # run all experiments
@@ -33,7 +33,7 @@ from sklearn.metrics import (
     davies_bouldin_score,
 )
 
-# ── Config ──────────────────────────────────────────────────────
+# -- Config ------------------------------------------------------
 EMBEDDINGS_PATH = "/data/embeddings/corpus_embeddings.npy"
 METADATA_PATH = "/data/embeddings/metadata.parquet"
 OUTPUT_DIR = "/models/kmeans"
@@ -119,7 +119,7 @@ def run_experiment(name, model, embeddings, metadata, extra_params=None):
         # Save
         save_and_log(model, labels, metadata, name, params)
 
-        print(f"  ✓ Logged to MLflow")
+        print(f"  [OK] Logged to MLflow")
 
         return metrics
 
@@ -129,7 +129,7 @@ def main():
     parser.add_argument("--quick", action="store_true", help="Run a smaller subset")
     args = parser.parse_args()
 
-    # ── Load data ───────────────────────────────────────────────
+    # -- Load data -----------------------------------------------
     print("Loading embeddings...")
     embeddings = np.load(EMBEDDINGS_PATH)
     metadata = pd.read_parquet(METADATA_PATH)
@@ -140,9 +140,9 @@ def main():
 
     results = []
 
-    # ─────────────────────────────────────────────────────────────
-    # 1. KMeans — sweep k values
-    # ─────────────────────────────────────────────────────────────
+    # -------------------------------------------------------------
+    # 1. KMeans -- sweep k values
+    # -------------------------------------------------------------
     k_values = [20, 40, 50, 60, 80] if not args.quick else [30, 50]
     for k in k_values:
         m = run_experiment(
@@ -153,9 +153,9 @@ def main():
         )
         results.append(("KMeans", k, m))
 
-    # ─────────────────────────────────────────────────────────────
-    # 2. KMeans — different n_init (stability check)
-    # ─────────────────────────────────────────────────────────────
+    # -------------------------------------------------------------
+    # 2. KMeans -- different n_init (stability check)
+    # -------------------------------------------------------------
     for n_init in [5, 20]:
         m = run_experiment(
             f"KMeans-k50-ninit{n_init}",
@@ -165,9 +165,9 @@ def main():
         )
         results.append(("KMeans-ninit", n_init, m))
 
-    # ─────────────────────────────────────────────────────────────
-    # 3. MiniBatchKMeans — faster, good for large data
-    # ─────────────────────────────────────────────────────────────
+    # -------------------------------------------------------------
+    # 3. MiniBatchKMeans -- faster, good for large data
+    # -------------------------------------------------------------
     batch_sizes = [1024, 4096] if not args.quick else [1024]
     for bs in batch_sizes:
         for k in [50, 80]:
@@ -182,9 +182,9 @@ def main():
             )
             results.append(("MiniBatch", k, m))
 
-    # ─────────────────────────────────────────────────────────────
-    # 4. BisectingKMeans — hierarchical variant
-    # ─────────────────────────────────────────────────────────────
+    # -------------------------------------------------------------
+    # 4. BisectingKMeans -- hierarchical variant
+    # -------------------------------------------------------------
     for k in ([50, 80] if not args.quick else [50]):
         m = run_experiment(
             f"Bisecting-k{k}",
@@ -194,11 +194,11 @@ def main():
         )
         results.append(("Bisecting", k, m))
 
-    # ─────────────────────────────────────────────────────────────
-    # 5. PCA + KMeans — reduce dimensionality first
-    # ─────────────────────────────────────────────────────────────
+    # -------------------------------------------------------------
+    # 5. PCA + KMeans -- reduce dimensionality first
+    # -------------------------------------------------------------
     for n_components in ([64, 128] if not args.quick else [128]):
-        print(f"\n  Applying PCA (384 → {n_components})...")
+        print(f"\n  Applying PCA (384 -> {n_components})...")
         pca = PCA(n_components=n_components, random_state=42)
         embeddings_pca = pca.fit_transform(embeddings)
         variance_retained = float(pca.explained_variance_ratio_.sum())
@@ -223,9 +223,9 @@ def main():
             )
             results.append(("PCA+KMeans", k, m))
 
-    # ── Summary ─────────────────────────────────────────────────
+    # -- Summary -------------------------------------------------
     print(f"\n{'='*60}")
-    print(f"  EXPERIMENT SWEEP COMPLETE — {len(results)} runs")
+    print(f"  EXPERIMENT SWEEP COMPLETE -- {len(results)} runs")
     print(f"{'='*60}")
 
     best = max(results, key=lambda x: x[2]["silhouette_score"])
@@ -234,6 +234,22 @@ def main():
     print(f"    davies_bouldin:    {best[2]['davies_bouldin_score']:.4f}")
     print(f"    training_time:     {best[2]['training_time_sec']:.1f}s")
     print(f"\n  View all runs: http://localhost:5000")
+
+    # save best model metrics for dvc
+    import json
+    metrics_out = {
+        "best_algorithm": best[0],
+        "best_k": best[1],
+        "silhouette_score": round(best[2]["silhouette_score"], 4),
+        "davies_bouldin_score": round(best[2]["davies_bouldin_score"], 4),
+        "calinski_harabasz_score": round(best[2]["calinski_harabasz_score"], 4),
+        "training_time_sec": round(best[2]["training_time_sec"], 1),
+        "total_experiments": len(results),
+    }
+    metrics_path = os.path.join(OUTPUT_DIR, "metrics.json")
+    with open(metrics_path, "w") as f:
+        json.dump(metrics_out, f, indent=2)
+    print(f"  Metrics saved: {metrics_path}")
 
 
 if __name__ == "__main__":
