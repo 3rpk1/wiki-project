@@ -1,9 +1,20 @@
 .git
 .gitignore
+.github
 
 .dvc/cache
 
 data/raw
+data/embeddings
+data/embeddings_paraphrase
+data/processed
+
+models/kmeans
+models/all-MiniLM-L6-v2
+models/paraphrase-MiniLM-L6-v2
+
+mlruns
+mlartifacts
 
 __pycache__
 *.pyc
@@ -13,17 +24,16 @@ venv
 env
 
 .ipynb_checkpoints
+*.ipynb
 
 .vscode
 .idea
-
 .DS_Store
 
 *.log
 logs
 
-output
-outputs
-results
+wiki_sample_pages
+monitoring
 
-.env
+tests
