@@ -1,6 +1,0 @@
-outs:
-- md5: 1b2a3f35a3a48e10e473ce059a9e8bf3.dir
-  size: 647923835
-  nfiles: 42
-  hash: md5
-  path: kmeans
