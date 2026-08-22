@@ -1,0 +1,32 @@
+stages:
+  validate:
+    cmd: python src/models/validate_data.py
+    deps:
+      - data/processed/wiki/title_summary
+      - src/models/validate_data.py
+    outs:
+      - data/validation_report.json
+
+  embed:
+    cmd: python src/models/generate_embeddings.py
+    deps:
+      - data/processed/wiki/title_summary
+      - src/models/generate_embeddings.py
+      - data/validation_report.json
+    outs:
+      - data/embeddings/corpus_embeddings.npy
+      - data/embeddings/metadata.parquet
+
+  train:
+    cmd: python src/models/experiment_sweep.py --quick
+    deps:
+      - data/embeddings/corpus_embeddings.npy
+      - data/embeddings/metadata.parquet
+      - src/models/experiment_sweep.py
+    outs:
+      - models/kmeans/pca_64.joblib
+      - models/kmeans/PCA64-KMeans-k50.joblib
+      - models/kmeans/PCA64-KMeans-k50_assignments.parquet
+    metrics:
+      - models/kmeans/metrics.json:
+          cache: false
