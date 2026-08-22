@@ -97,9 +97,9 @@ def run_experiment(name, model, embeddings, metadata, extra_params=None):
             mlflow.log_param(k, v)
 
         # Train
-        print(f"\n{'='*60}")
+        print(f"\n{'=' * 60}")
         print(f"  {name}")
-        print(f"{'='*60}")
+        print(f"{'=' * 60}")
 
         start = time.time()
         model.fit(embeddings)
@@ -119,7 +119,7 @@ def run_experiment(name, model, embeddings, metadata, extra_params=None):
         # Save
         save_and_log(model, labels, metadata, name, params)
 
-        print(f"  [OK] Logged to MLflow")
+        print("  [OK] Logged to MLflow")
 
         return metrics
 
@@ -224,16 +224,16 @@ def main():
             results.append(("PCA+KMeans", k, m))
 
     # -- Summary -------------------------------------------------
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print(f"  EXPERIMENT SWEEP COMPLETE -- {len(results)} runs")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
 
     best = max(results, key=lambda x: x[2]["silhouette_score"])
     print(f"  Best: {best[0]} k={best[1]}")
     print(f"    silhouette:        {best[2]['silhouette_score']:.4f}")
     print(f"    davies_bouldin:    {best[2]['davies_bouldin_score']:.4f}")
     print(f"    training_time:     {best[2]['training_time_sec']:.1f}s")
-    print(f"\n  View all runs: http://localhost:5000")
+    print("\n  View all runs: http://localhost:5000")
 
     # save best model metrics for dvc
     import json

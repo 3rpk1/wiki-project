@@ -27,7 +27,7 @@ from sklearn.metrics import (
     davies_bouldin_score,
 )
 
-# ── Config ──────────────────────────────────────────────────────
+# -- Config ------------------------------------------------------
 EMBEDDINGS_PATH = "/data/embeddings/corpus_embeddings.npy"
 METADATA_PATH = "/data/embeddings/metadata.parquet"
 OUTPUT_DIR = "/models/kmeans"
@@ -37,9 +37,9 @@ REGISTERED_MODEL_NAME = "wiki-science-kmeans"
 
 def train_single_k(embeddings, k, random_state=42):
     """Train KMeans for a given k, return model and metrics."""
-    print(f"\n{'='*50}")
+    print(f"\n{'=' * 50}")
     print(f"Training K-Means with k={k}")
-    print(f"{'='*50}")
+    print(f"{'=' * 50}")
 
     start = time.time()
     kmeans = KMeans(
@@ -53,13 +53,13 @@ def train_single_k(embeddings, k, random_state=42):
 
     labels = kmeans.labels_
 
-    # Compute on a sample if dataset is large (silhouette is O(n²))
+    # Compute on a sample if dataset is large (silhouette is O(n^2))
     n = len(embeddings)
     if n > 20_000:
         rng = np.random.RandomState(random_state)
         sample_idx = rng.choice(n, 20_000, replace=False)
         sil = silhouette_score(embeddings[sample_idx], labels[sample_idx])
-        print(f"  (silhouette computed on 20k sample)")
+        print("  (silhouette computed on 20k sample)")
     else:
         sil = silhouette_score(embeddings, labels)
 
@@ -101,7 +101,7 @@ def main():
     )
     args = parser.parse_args()
 
-    # ── Load embeddings ─────────────────────────────────────────
+    # -- Load embeddings -----------------------------------------
     print("Loading embeddings...")
     embeddings = np.load(EMBEDDINGS_PATH)
     metadata = pd.read_parquet(METADATA_PATH)
@@ -110,14 +110,14 @@ def main():
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)
 
-    # ── MLflow setup ────────────────────────────────────────────
+    # -- MLflow setup --------------------------------------------
     mlflow.set_experiment(EXPERIMENT_NAME)
 
     best_sil = -1
     best_run_id = None
     best_k = None
 
-    # ── Train loop ──────────────────────────────────────────────
+    # -- Train loop ----------------------------------------------
     for k in args.k:
         with mlflow.start_run(run_name=f"kmeans-k{k}"):
             mlflow.log_param("model_type", "KMeans")
@@ -154,8 +154,8 @@ def main():
                 best_run_id = run_id
                 best_k = k
 
-    # ── Summary ─────────────────────────────────────────────────
-    print(f"\n{'='*50}")
+    # -- Summary -------------------------------------------------
+    print(f"\n{'=' * 50}")
     print(f"Best model: k={best_k}, silhouette={best_sil:.4f}")
     print(f"MLflow run ID: {best_run_id}")
 

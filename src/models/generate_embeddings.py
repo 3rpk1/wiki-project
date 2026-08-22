@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 from sentence_transformers import SentenceTransformer
 
-# ── Config ──────────────────────────────────────────────────────
+# -- Config ------------------------------------------------------
 MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
 LOCAL_MODEL_PATH = "/models/all-MiniLM-L6-v2"   # mounted via docker-compose
 INPUT_DIR = "/data/processed/wiki/title_summary"
@@ -26,7 +26,7 @@ BATCH_SIZE = 256  # tune based on your GPU VRAM
 def main():
     os.makedirs(OUTPUT_DIR, exist_ok=True)
 
-    # ── Load data ───────────────────────────────────────────────
+    # -- Load data -----------------------------------------------
     print("Loading processed dataset...")
     df = pd.read_parquet(INPUT_DIR)
     print(f"  Loaded {len(df)} articles | Columns: {list(df.columns)}")
@@ -36,13 +36,13 @@ def main():
     df = df[df["summary"].str.strip().astype(bool)].reset_index(drop=True)
     print(f"  After cleanup: {len(df)} articles")
 
-    # ── Load model ──────────────────────────────────────────────
+    # -- Load model ----------------------------------------------
     model_path = LOCAL_MODEL_PATH if os.path.isdir(LOCAL_MODEL_PATH) else MODEL_NAME
     print(f"Loading SentenceTransformer from: {model_path}")
     model = SentenceTransformer(model_path)
     print(f"  Embedding dimension: {model.get_sentence_embedding_dimension()}")
 
-    # ── Generate embeddings ─────────────────────────────────────
+    # -- Generate embeddings -------------------------------------
     summaries = df["summary"].tolist()
     print(f"Encoding {len(summaries)} summaries (batch_size={BATCH_SIZE})...")
 
@@ -51,12 +51,12 @@ def main():
         summaries,
         batch_size=BATCH_SIZE,
         show_progress_bar=True,
-        normalize_embeddings=True,  # unit vectors → cosine sim = dot product
+        normalize_embeddings=True,  # unit vectors -> cosine sim = dot product
     )
     elapsed = time.time() - start
-    print(f"  Done in {elapsed:.1f}s ({len(summaries)/elapsed:.0f} articles/sec)")
+    print(f"  Done in {elapsed:.1f}s ({len(summaries) / elapsed:.0f} articles/sec)")
 
-    # ── Save outputs ────────────────────────────────────────────
+    # -- Save outputs --------------------------------------------
     emb_path = os.path.join(OUTPUT_DIR, "corpus_embeddings.npy")
     meta_path = os.path.join(OUTPUT_DIR, "metadata.parquet")
 

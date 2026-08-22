@@ -95,7 +95,7 @@ def load_resources():
     plain_kmeans = None
     if os.path.isfile(plain_kmeans_path):
         plain_kmeans = load(plain_kmeans_path)
-        print(f"  Plain KMeans loaded for /compare endpoint")
+        print("  Plain KMeans loaded for /compare endpoint")
 
     return embedder, pca, kmeans, plain_kmeans, embeddings, metadata
 
