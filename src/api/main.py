@@ -29,8 +29,8 @@ from prometheus_client import (
 # -- Config ------------------------------------------------------
 EMBEDDINGS_PATH = os.getenv("EMBEDDINGS_PATH", "/data/embeddings/corpus_embeddings.npy")
 METADATA_PATH = os.getenv("METADATA_PATH", "/data/embeddings/metadata.parquet")
-KMEANS_MODEL_PATH = os.getenv("KMEANS_MODEL_PATH", "/models/kmeans/PCA64-KMeans-k50.joblib")
-PCA_MODEL_PATH = os.getenv("PCA_MODEL_PATH", "/models/kmeans/pca_64.joblib")
+KMEANS_MODEL_PATH = os.getenv("KMEANS_MODEL_PATH", "/models/kmeans/production/best_kmeans.joblib")
+PCA_MODEL_PATH = os.getenv("PCA_MODEL_PATH", "/models/kmeans/production/best_pca.joblib")
 SENTENCE_MODEL_PATH = os.getenv("SENTENCE_MODEL_PATH", "/models/all-MiniLM-L6-v2")
 SENTENCE_MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
 PORT = int(os.getenv("PORT", "5001"))

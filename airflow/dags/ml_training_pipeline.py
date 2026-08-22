@@ -1,6 +1,6 @@
 """
 Airflow DAG: ML Training Pipeline
-Orchestrates: data validation -> embedding generation -> model training
+Orchestrates: validate -> embed -> train -> select best -> deploy
 """
 
 from datetime import datetime, timedelta
@@ -14,15 +14,16 @@ default_args = {
 }
 
 TRAINING_CONTAINER = "wiki-training"
+APP_CONTAINER = "wiki-app"
 
 with DAG(
     dag_id="ml_training_pipeline",
     default_args=default_args,
-    description="End-to-end ML training: validate -> embed -> train -> select best model",
+    description="End-to-end ML pipeline: validate -> embed -> train -> select -> deploy",
     start_date=datetime(2026, 8, 21),
-    schedule=None,  # triggered manually
+    schedule=None,
     catchup=False,
-    tags=["ml", "training"],
+    tags=["ml", "training", "deployment"],
 ) as dag:
 
     validate_data = BashOperator(
@@ -47,9 +48,19 @@ with DAG(
         execution_timeout=timedelta(minutes=30),
     )
 
-    notify_done = BashOperator(
-        task_id="notify_completion",
-        bash_command='echo "ML pipeline complete. Check MLflow at http://localhost:5000 for results."',
+    select_best = BashOperator(
+        task_id="select_best_model",
+        bash_command=f"docker exec {TRAINING_CONTAINER} python src/models/select_best_model.py",
     )
 
-    validate_data >> generate_embeddings >> train_baseline >> run_sweep >> notify_done
+    deploy_model = BashOperator(
+        task_id="deploy_model",
+        bash_command=f"docker restart {APP_CONTAINER}",
+    )
+
+    notify_done = BashOperator(
+        task_id="notify_completion",
+        bash_command='echo "Pipeline complete. Best model promoted and deployed."',
+    )
+
+    validate_data >> generate_embeddings >> train_baseline >> run_sweep >> select_best >> deploy_model >> notify_done
