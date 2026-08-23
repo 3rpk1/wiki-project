@@ -6,8 +6,8 @@ Semantic search engine for Wikipedia science articles, built with an end-to-end 
 
 | Member | Roll Number | Contribution |
 |--------|-------------|-------------|
-| Yashwanth | - | ML pipeline, deployment, CI/CD, monitoring |
-| Ram Prajith Kumar P | da25g520 | Data pipeline, Spark jobs, Airflow DAGs |
+| Yashwanth | DA25M639 | ML pipeline, deployment, CI/CD, monitoring |
+| Ram Prajith Kumar P | DA25G520 | Data pipeline, Spark jobs, Airflow DAGs |
 
 
 ## Overview
@@ -183,4 +183,4 @@ Apache Spark, Apache Airflow, sentence-transformers, scikit-learn, MLflow, Flask
 
 ## Branch for Evaluation
 
-**dev4** contains the complete, latest code.
+**dev5** contains the complete, latest code.
