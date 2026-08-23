@@ -9,6 +9,7 @@ services:
 
     ports:
       - "15002:15002"
+      - "4040:4040"
 
     volumes:
       - ./data:/data
