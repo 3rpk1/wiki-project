@@ -11,11 +11,19 @@ Usage:
 
 import argparse
 import json
+import logging
 import os
 import shutil
 import glob
 import mlflow
 from mlflow.tracking import MlflowClient
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
+)
+log = logging.getLogger(__name__)
 
 PRODUCTION_DIR = "/models/kmeans/production"
 MODELS_DIR = "/models/kmeans"
@@ -37,10 +45,10 @@ def main():
     exp_ids = [e.experiment_id for e in experiments]
 
     if not exp_ids:
-        print("No experiments found")
+        log.info("No experiments found")
         return
 
-    print(f"Searching {len(exp_ids)} experiments for best model...")
+    log.info("Searching {len(exp_ids)} experiments for best model...")
 
     runs = client.search_runs(
         experiment_ids=exp_ids,
@@ -50,7 +58,7 @@ def main():
     )
 
     if not runs:
-        print("No completed runs found")
+        log.info("No completed runs found")
         return
 
     best = runs[0]
@@ -62,12 +70,12 @@ def main():
     pca_components = best.data.params.get("pca_components", None)
     exp_name = client.get_experiment(best.info.experiment_id).name
 
-    print(f"Best run: {run_id}")
-    print(f"  Experiment: {exp_name}")
-    print(f"  Algorithm: {algo}, k={k}")
-    print(f"  Embedding model: {emb_model}")
-    print(f"  PCA components: {pca_components}")
-    print(f"  {args.metric}: {metric_val}")
+    log.info("Best run: {run_id}")
+    log.info("  Experiment: {exp_name}")
+    log.info("  Algorithm: {algo}, k={k}")
+    log.info("  Embedding model: {emb_model}")
+    log.info("  PCA components: {pca_components}")
+    log.info("  {args.metric}: {metric_val}")
 
     # set up production dir
     os.makedirs(PRODUCTION_DIR, exist_ok=True)
@@ -82,7 +90,7 @@ def main():
         local = client.download_artifacts(run_id, art.path, dst_path="/tmp/best_model")
         dest = os.path.join(PRODUCTION_DIR, "best_kmeans.joblib")
         shutil.copy2(local, dest)
-        print(f"  Copied model: {dest}")
+        log.info("  Copied model: {dest}")
         break  # first artifact is the joblib model
 
     # copy matching PCA model if this was a PCA run
@@ -97,15 +105,15 @@ def main():
         pca_dest = os.path.join(PRODUCTION_DIR, "best_pca.joblib")
         if os.path.isfile(pca_src):
             shutil.copy2(pca_src, pca_dest)
-            print(f"  Copied PCA: {pca_dest}")
+            log.info("  Copied PCA: {pca_dest}")
         else:
             # try glob for any matching PCA
             matches = glob.glob(os.path.join(MODELS_DIR, f"pca_{pca_components}_*.joblib"))
             if matches:
                 shutil.copy2(matches[0], pca_dest)
-                print(f"  Copied PCA: {pca_dest} (from {os.path.basename(matches[0])})")
+                log.info("  Copied PCA: {pca_dest} (from {os.path.basename(matches[0])})")
             else:
-                print(f"  WARNING: PCA model not found")
+                log.info("  WARNING: PCA model not found")
 
     # write model info as json
     info = {
@@ -121,12 +129,12 @@ def main():
     with open(info_path, "w") as f:
         json.dump(info, f, indent=2, default=str)
 
-    print(f"\nProduction model updated at {PRODUCTION_DIR}/")
-    print(f"  model:  best_kmeans.joblib")
+    log.info("\nProduction model updated at {PRODUCTION_DIR}/")
+    log.info("  model:  best_kmeans.joblib")
     if pca_components:
-        print(f"  pca:    best_pca.joblib")
-    print(f"  info:   model_info.json")
-    print("\nRestart wiki-app to serve the new model.")
+        log.info("  pca:    best_pca.joblib")
+    log.info("  info:   model_info.json")
+    log.info("\nRestart wiki-app to serve the new model.")
 
 
 if __name__ == "__main__":

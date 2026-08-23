@@ -19,6 +19,8 @@ Writes: /models/kmeans/
 """
 
 import argparse
+import json
+import logging
 import os
 import time
 import numpy as np
@@ -32,6 +34,13 @@ from sklearn.metrics import (
     calinski_harabasz_score,
     davies_bouldin_score,
 )
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
+)
+log = logging.getLogger(__name__)
 
 # -- Config ------------------------------------------------------
 EMBEDDINGS_PATH = "/data/embeddings/corpus_embeddings.npy"
@@ -96,9 +105,9 @@ def run_experiment(name, model, embeddings, metadata, extra_params=None):
             mlflow.log_param(k, v)
 
         # Train
-        print(f"\n{'=' * 60}")
-        print(f"  {name}")
-        print(f"{'=' * 60}")
+        log.info('=' * 60)
+        log.info('  %s', name)
+        log.info('=' * 60)
 
         start = time.time()
         model.fit(embeddings)
@@ -113,12 +122,12 @@ def run_experiment(name, model, embeddings, metadata, extra_params=None):
 
         # Print
         for metric_name, val in metrics.items():
-            print(f"  {metric_name}: {val}")
+            log.info("  %s: %s", metric_name, val)
 
         # Save
         save_and_log(model, labels, metadata, name, params)
 
-        print("  [OK] Logged to MLflow")
+        log.info("  Logged to MLflow")
 
         return metrics
 
@@ -144,11 +153,11 @@ def main():
         emb_model_tag = "all-MiniLM-L6-v2"
 
     # -- Load data -----------------------------------------------
-    print(f"Loading embeddings from {emb_dir}...")
+    log.info("Loading embeddings from %s", emb_dir)
     embeddings = np.load(emb_path)
     metadata = pd.read_parquet(meta_path)
-    print(f"  Shape: {embeddings.shape}")
-    print(f"  Embedding model: {emb_model_tag}")
+    log.info("Shape: %s", embeddings.shape)
+    log.info("Embedding model: %s", emb_model_tag)
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     mlflow.set_experiment(exp_name)
@@ -214,11 +223,11 @@ def main():
     # 5. PCA + KMeans -- reduce dimensionality first
     # -------------------------------------------------------------
     for n_components in ([64, 128] if not args.quick else [128]):
-        print(f"\n  Applying PCA (384 -> {n_components})...")
+        log.info('Applying PCA (384 -> %d)', n_components)
         pca = PCA(n_components=n_components, random_state=42)
         embeddings_pca = pca.fit_transform(embeddings)
         variance_retained = float(pca.explained_variance_ratio_.sum())
-        print(f"  Variance retained: {variance_retained:.4f}")
+        log.info("Variance retained: %.4f", variance_retained)
 
         # Save PCA model (tagged by embedding model to avoid overwrites)
         tag = emb_model_tag.replace("-", "_")
@@ -243,19 +252,18 @@ def main():
             results.append(("PCA+KMeans", k, m))
 
     # -- Summary -------------------------------------------------
-    print(f"\n{'=' * 60}")
-    print(f"  EXPERIMENT SWEEP COMPLETE -- {len(results)} runs")
-    print(f"{'=' * 60}")
+    log.info('=' * 60)
+    log.info("EXPERIMENT SWEEP COMPLETE -- %d runs", len(results))
+    log.info('=' * 60)
 
     best = max(results, key=lambda x: x[2]["silhouette_score"])
-    print(f"  Best: {best[0]} k={best[1]}")
-    print(f"    silhouette:        {best[2]['silhouette_score']:.4f}")
-    print(f"    davies_bouldin:    {best[2]['davies_bouldin_score']:.4f}")
-    print(f"    training_time:     {best[2]['training_time_sec']:.1f}s")
-    print("\n  View all runs: http://localhost:5000")
+    log.info("Best: %s k=%s", best[0], best[1])
+    log.info("  silhouette: %.4f", best[2]['silhouette_score'])
+    log.info("  davies_bouldin: %.4f", best[2]['davies_bouldin_score'])
+    log.info("  training_time: %.1fs", best[2]['training_time_sec'])
+    log.info("View all runs at MLflow UI")
 
     # save best model metrics for dvc
-    import json
     metrics_out = {
         "best_algorithm": best[0],
         "best_k": best[1],
@@ -268,7 +276,7 @@ def main():
     metrics_path = os.path.join(OUTPUT_DIR, "metrics.json")
     with open(metrics_path, "w") as f:
         json.dump(metrics_out, f, indent=2)
-    print(f"  Metrics saved: {metrics_path}")
+    log.info("Metrics saved: %s", metrics_path)
 
 
 if __name__ == "__main__":
