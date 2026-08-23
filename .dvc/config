@@ -1,0 +1,4 @@
+[core]
+    remote = team20-gdrive
+['remote "team20-gdrive"']
+    url = gdrive://1J-YFutl0BMjp0DUdfaAQawdxgvyhkWec

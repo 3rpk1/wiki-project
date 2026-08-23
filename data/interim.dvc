@@ -1,0 +1,6 @@
+outs:
+- md5: fcaa5d83ea5141d6a851135148e47082.dir
+  size: 480443630
+  nfiles: 2422
+  hash: md5
+  path: interim

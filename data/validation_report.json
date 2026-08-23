@@ -1,0 +1,48 @@
+{
+  "status": "passed",
+  "checks": [
+    {
+      "name": "schema",
+      "passed": true,
+      "detail": "columns: ['pair_id', 'page_id', 'title', 'summary']"
+    },
+    {
+      "name": "row_count",
+      "passed": true,
+      "detail": "57896 rows"
+    },
+    {
+      "name": "null_check",
+      "passed": true,
+      "detail": {
+        "pair_id": 0,
+        "page_id": 0,
+        "title": 0,
+        "summary": 0
+      }
+    },
+    {
+      "name": "empty_summaries",
+      "passed": "True",
+      "detail": "0 empty summaries"
+    },
+    {
+      "name": "summary_length",
+      "passed": "True",
+      "detail": {
+        "min": 20,
+        "max": 111557,
+        "mean": 760.0,
+        "short_summaries": 0
+      }
+    },
+    {
+      "name": "duplicate_titles",
+      "passed": true,
+      "detail": "0 duplicate titles"
+    }
+  ],
+  "warnings": [],
+  "summary": "6/6 checks passed",
+  "total_articles": 57896
+}

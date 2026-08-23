@@ -1,0 +1,118 @@
+{
+  "dashboard": {
+    "title": "Science Explore API",
+    "uid": "science-explore",
+    "timezone": "browser",
+    "panels": [
+      {
+        "title": "Request Rate (per second)",
+        "type": "timeseries",
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 0,
+          "y": 0
+        },
+        "targets": [
+          {
+            "expr": "rate(search_requests_total[1m])",
+            "legendFormat": "{{endpoint}} {{status}}"
+          }
+        ]
+      },
+      {
+        "title": "Search Latency (p50 / p95 / p99)",
+        "type": "timeseries",
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 12,
+          "y": 0
+        },
+        "targets": [
+          {
+            "expr": "histogram_quantile(0.50, rate(search_request_duration_seconds_bucket[5m]))",
+            "legendFormat": "p50"
+          },
+          {
+            "expr": "histogram_quantile(0.95, rate(search_request_duration_seconds_bucket[5m]))",
+            "legendFormat": "p95"
+          },
+          {
+            "expr": "histogram_quantile(0.99, rate(search_request_duration_seconds_bucket[5m]))",
+            "legendFormat": "p99"
+          }
+        ]
+      },
+      {
+        "title": "Total Requests",
+        "type": "stat",
+        "gridPos": {
+          "h": 4,
+          "w": 6,
+          "x": 0,
+          "y": 8
+        },
+        "targets": [
+          {
+            "expr": "sum(search_requests_total)",
+            "legendFormat": "total"
+          }
+        ]
+      },
+      {
+        "title": "Error Rate",
+        "type": "stat",
+        "gridPos": {
+          "h": 4,
+          "w": 6,
+          "x": 6,
+          "y": 8
+        },
+        "targets": [
+          {
+            "expr": "100 * (sum(rate(search_requests_total{status!=\"200\"}[5m])) or vector(0)) / clamp_min((sum(rate(search_requests_total[5m])) or vector(0)), 1e-9)",
+            "legendFormat": "error %"
+          }
+        ]
+      },
+      {
+        "title": "Avg Results Per Query",
+        "type": "stat",
+        "gridPos": {
+          "h": 4,
+          "w": 6,
+          "x": 12,
+          "y": 8
+        },
+        "targets": [
+          {
+            "expr": "search_results_count_sum / search_results_count_count",
+            "legendFormat": "avg results"
+          }
+        ]
+      },
+      {
+        "title": "App Memory Usage",
+        "type": "stat",
+        "gridPos": {
+          "h": 4,
+          "w": 6,
+          "x": 18,
+          "y": 8
+        },
+        "targets": [
+          {
+            "expr": "process_resident_memory_bytes / 1024 / 1024",
+            "legendFormat": "MB"
+          }
+        ]
+      }
+    ],
+    "time": {
+      "from": "now-1h",
+      "to": "now"
+    },
+    "refresh": "10s"
+  }
+}

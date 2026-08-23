@@ -1,0 +1,6 @@
+outs:
+- md5: 03c981c7e34abc7a5a1aadb972e958d7.dir
+  size: 120933526
+  nfiles: 2
+  hash: md5
+  path: embeddings_paraphrase

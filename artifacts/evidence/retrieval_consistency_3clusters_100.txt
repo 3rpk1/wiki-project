@@ -1,0 +1,34 @@
+Loading production resources...
+Corpus shape: (57896, 384)
+PCA components: 64
+KMeans clusters: 50
+Clusters searched per query: 3
+Production run: 62d510783db7409ab6ef39e97a9a88d0
+
+Transforming corpus through production PCA...
+
+========================================================================
+ACTUAL 3-CLUSTER ROUTING - RETRIEVAL CONSISTENCY
+========================================================================
+Pseudo-queries:                       100
+Reference:                            exact 384-D cosine
+Top-K:                                10
+Clusters searched:                    3
+
+Current PCA64 ranking Recall@10:     0.493
+Same routing + raw384 Recall@10:     0.852
+
+Mean candidate-set fraction:         6.60%
+Mean candidate-set size:             3821.3 / 57896
+
+Exact 384-D search mean latency:     3.594 ms
+PCA64 routed ranking mean latency:   0.316 ms
+Raw384 rerank mean latency:          1.620 ms
+
+Current Recall@10 p50 / p95:         0.500 / 0.800
+Raw rerank Recall@10 p50 / p95:      0.900 / 1.000
+========================================================================
+
+Interpretation:
+Recall@10 is measured relative to exhaustive cosine retrieval in the original 384-D embedding space.
+It measures retrieval consistency, not human-labelled semantic relevance.

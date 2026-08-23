@@ -9,10 +9,11 @@ services:
 
     ports:
       - "15002:15002"
+      - "4040:4040"
 
     volumes:
-      - ./data:/data
-      - ./spark/jobs:/opt/spark/jobs
+      - ./data:/data:z
+      - ./spark/jobs:/opt/spark/jobs:z
 
 
   airflow:
@@ -29,11 +30,129 @@ services:
       - "8082:8080"
 
     volumes:
-      - ./airflow/dags:/opt/airflow/dags
-      - ./data:/data
-      - ./spark/jobs:/opt/spark/jobs
+      - ./airflow/dags:/opt/airflow/dags:z
+      - ./data:/data:z
+      - ./spark/jobs:/opt/spark/jobs:z
+      - /var/run/docker.sock:/var/run/docker.sock
+
+    group_add:
+      - "971"
+
+    # Airflow intentionally orchestrates sibling Docker containers.
+    # Required on SELinux hosts for access to the mounted Docker socket.
+    security_opt:
+      - label=disable
 
     environment:
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"
 
     command: airflow standalone
+
+
+  mlflow:
+    build:
+      context: .
+      dockerfile: docker/mlflow/dockerfile
+
+    container_name: wiki-mlflow
+
+    ports:
+      - "5000:5000"
+
+    volumes:
+      - mlflow-data:/mlflow
+
+    command: >
+      mlflow server
+      --host 0.0.0.0
+      --port 5000
+      --backend-store-uri sqlite:///mlflow/mlflow.db
+      --artifacts-destination /mlflow/artifacts
+
+
+  training:
+    build:
+      context: .
+      dockerfile: docker/training/dockerfile
+
+    container_name: wiki-training
+
+    depends_on:
+      - mlflow
+
+    volumes:
+      - ./data:/data:z
+      - ./models:/models:z
+      - ./src:/app/src:z
+
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      GIT_PYTHON_REFRESH: quiet
+
+    # Container stays idle; you exec into it to run scripts
+    command: sleep infinity
+
+
+  app:
+    build:
+      context: .
+      dockerfile: docker/training/dockerfile
+
+    container_name: wiki-app
+
+    depends_on:
+      - mlflow
+
+    ports:
+      - "5001:5001"
+
+    volumes:
+      - ./data:/data:z
+      - ./models:/models:z
+      - ./src:/app/src:z
+
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      GIT_PYTHON_REFRESH: quiet
+
+    command: gunicorn --bind 0.0.0.0:5001 --workers 1 --timeout 120 src.api.main:app
+
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: wiki-prometheus
+
+    ports:
+      - "9090:9090"
+
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:z
+
+    depends_on:
+      - app
+
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: wiki-grafana
+
+    ports:
+      - "3000:3000"
+
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:z
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:z
+      - grafana-data:/var/lib/grafana
+
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/api_dashboard.json
+
+    depends_on:
+      - prometheus
+
+
+volumes:
+  mlflow-data:
+  grafana-data:

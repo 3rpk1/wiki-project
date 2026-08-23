@@ -1,0 +1,27 @@
+<ns0:page xmlns:ns0="http://www.mediawiki.org/xml/export-0.11/">
+    <ns0:title>AfghanistanTransnationalIssues</ns0:title>
+    <ns0:ns>0</ns0:ns>
+    <ns0:id>21</ns0:id>
+    <ns0:redirect title="Foreign relations of Afghanistan" />
+    <ns0:revision>
+      <ns0:id>783821743</ns0:id>
+      <ns0:parentid>46448859</ns0:parentid>
+      <ns0:timestamp>2017-06-04T21:43:14Z</ns0:timestamp>
+      <ns0:contributor>
+        <ns0:username>Tom.Reding</ns0:username>
+        <ns0:id>9784415</ns0:id>
+      </ns0:contributor>
+      <ns0:minor />
+      <ns0:comment>+{{R category shell}} using [[Project:AWB|AWB]]</ns0:comment>
+      <ns0:origin>783821743</ns0:origin>
+      <ns0:model>wikitext</ns0:model>
+      <ns0:format>text/x-wiki</ns0:format>
+      <ns0:text bytes="101" sha1="80xx3tzgvcdioufir5addc3wn177se3" xml:space="preserve">#REDIRECT [[Foreign relations of Afghanistan]]
+
+{{Redirect category shell|1=
+ {{R from CamelCase}}
+}}</ns0:text>
+      <ns0:sha1>80xx3tzgvcdioufir5addc3wn177se3</ns0:sha1>
+    </ns0:revision>
+  </ns0:page>
+  

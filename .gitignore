@@ -53,3 +53,19 @@ tmp/
 .env
 *.pem
 *.key
+# Embeddings
+data/embeddings/
+
+# Trained models
+models/kmeans/
+
+# MLflow local
+mlruns/
+mlartifacts/
+
+# MLflow local
+mlruns/
+mlartifacts/
+
+# Report
+report/

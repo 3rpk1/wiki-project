@@ -1,0 +1,29 @@
+<ns0:page xmlns:ns0="http://www.mediawiki.org/xml/export-0.11/">
+    <ns0:title>AfghanistanMilitary</ns0:title>
+    <ns0:ns>0</ns0:ns>
+    <ns0:id>20</ns0:id>
+    <ns0:redirect title="Afghan Armed Forces" />
+    <ns0:revision>
+      <ns0:id>1299628675</ns0:id>
+      <ns0:parentid>1299617367</ns0:parentid>
+      <ns0:timestamp>2025-07-09T14:07:35Z</ns0:timestamp>
+      <ns0:contributor>
+        <ns0:username>EmausBot</ns0:username>
+        <ns0:id>11292982</ns0:id>
+      </ns0:contributor>
+      <ns0:minor />
+      <ns0:comment>Bot: Fixing double redirect from [[Afghanistan Armed Forces]] to [[Afghan Armed Forces]]</ns0:comment>
+      <ns0:origin>1299628675</ns0:origin>
+      <ns0:model>wikitext</ns0:model>
+      <ns0:format>text/x-wiki</ns0:format>
+      <ns0:text bytes="123" sha1="mgqajdeumlzhxi3aovo30w6903otzek" xml:space="preserve">#REDIRECT [[Afghan Armed Forces]]
+
+{{Redirect category shell|1=
+{{R from move}}
+{{R from CamelCase}}
+{{R unprintworthy}}
+}}</ns0:text>
+      <ns0:sha1>mgqajdeumlzhxi3aovo30w6903otzek</ns0:sha1>
+    </ns0:revision>
+  </ns0:page>
+  

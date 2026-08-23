@@ -1,0 +1,46 @@
+stages:
+  validate:
+    cmd: ./scripts/run_training.sh python src/models/validate_data.py
+    deps:
+      - data/processed/wiki/title_summary
+      - src/models/validate_data.py
+      - scripts/run_training.sh
+      - docker/training/dockerfile
+      - requirements.txt
+      - docker-compose.yml
+    outs:
+      - data/validation_report.json:
+          cache: false
+
+  embed:
+    cmd: ./scripts/run_training.sh python src/models/generate_embeddings.py
+    deps:
+      - data/processed/wiki/title_summary
+      - src/models/generate_embeddings.py
+      - data/validation_report.json
+      - models/all-MiniLM-L6-v2
+      - scripts/run_training.sh
+      - docker/training/dockerfile
+      - requirements.txt
+      - docker-compose.yml
+    outs:
+      - data/embeddings/corpus_embeddings.npy
+      - data/embeddings/metadata.parquet
+
+  train:
+    cmd: ./scripts/run_training.sh python src/models/experiment_sweep.py --dvc-repro --experiment-name wiki-kmeans-dvc-repro
+    deps:
+      - data/embeddings/corpus_embeddings.npy
+      - data/embeddings/metadata.parquet
+      - src/models/experiment_sweep.py
+      - scripts/run_training.sh
+      - docker/training/dockerfile
+      - requirements.txt
+      - docker-compose.yml
+    outs:
+      - models/kmeans/all-MiniLM-L6-v2/pca_64.joblib
+      - models/kmeans/all-MiniLM-L6-v2/PCA64-KMeans-k50.joblib
+      - models/kmeans/all-MiniLM-L6-v2/PCA64-KMeans-k50_assignments.parquet
+    metrics:
+      - models/kmeans/all-MiniLM-L6-v2/metrics.json:
+          cache: false
