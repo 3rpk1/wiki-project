@@ -24,7 +24,7 @@
     {
       "name": "empty_summaries",
       "passed": "True",
-      "detail": "0 empty summaries found"
+      "detail": "0 empty summaries"
     },
     {
       "name": "summary_length",

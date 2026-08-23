@@ -1,0 +1,15 @@
+{
+    "status": "success",
+    "data": {
+        "resultType": "vector",
+        "result": [
+            {
+                "metric": {},
+                "value": [
+                    1787497095.905,
+                    "1.1834022311853611"
+                ]
+            }
+        ]
+    }
+}

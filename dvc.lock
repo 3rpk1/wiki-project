@@ -1,0 +1,133 @@
+schema: '2.0'
+stages:
+  validate:
+    cmd: ./scripts/run_training.sh python src/models/validate_data.py
+    deps:
+    - path: data/processed/wiki/title_summary
+      hash: md5
+      md5: 3afb7faa86f7509116d9cc640d3de98b.dir
+      size: 32194480
+      nfiles: 9
+    - path: docker-compose.yml
+      hash: md5
+      md5: db2a389f5bad489cadd7863aca5af7cf
+      size: 2964
+    - path: docker/training/dockerfile
+      hash: md5
+      md5: 5821c71562ec1e891d707c311536694e
+      size: 158
+    - path: requirements.txt
+      hash: md5
+      md5: 5b153e45c0d7cc75da7330052cb08039
+      size: 383
+    - path: scripts/run_training.sh
+      hash: md5
+      md5: eb419730be6dbfeb3e4c6c37b75c38fc
+      size: 573
+      isexec: true
+    - path: src/models/validate_data.py
+      hash: md5
+      md5: 718bf26104b4123cdb9ea33f7cac9185
+      size: 3850
+    outs:
+    - path: data/validation_report.json
+      hash: md5
+      md5: f6de5fb35e192da233f82cf1727dca47
+      size: 916
+  embed:
+    cmd: ./scripts/run_training.sh python src/models/generate_embeddings.py
+    deps:
+    - path: data/processed/wiki/title_summary
+      hash: md5
+      md5: 3afb7faa86f7509116d9cc640d3de98b.dir
+      size: 32194480
+      nfiles: 9
+    - path: data/validation_report.json
+      hash: md5
+      md5: f6de5fb35e192da233f82cf1727dca47
+      size: 916
+    - path: docker-compose.yml
+      hash: md5
+      md5: db2a389f5bad489cadd7863aca5af7cf
+      size: 2964
+    - path: docker/training/dockerfile
+      hash: md5
+      md5: 5821c71562ec1e891d707c311536694e
+      size: 158
+    - path: models/all-MiniLM-L6-v2
+      hash: md5
+      md5: bdacf688bf04e25f2b9b0f8933fcf867.dir
+      size: 91578415
+      nfiles: 11
+    - path: requirements.txt
+      hash: md5
+      md5: 5b153e45c0d7cc75da7330052cb08039
+      size: 383
+    - path: scripts/run_training.sh
+      hash: md5
+      md5: eb419730be6dbfeb3e4c6c37b75c38fc
+      size: 573
+      isexec: true
+    - path: src/models/generate_embeddings.py
+      hash: md5
+      md5: 3ac7b2afc3e1aba7dbdd303887ba9eb9
+      size: 2311
+    outs:
+    - path: data/embeddings/corpus_embeddings.npy
+      hash: md5
+      md5: 7a9b902e5203354a33f1b2a15f205b44
+      size: 88928384
+    - path: data/embeddings/metadata.parquet
+      hash: md5
+      md5: fb9ce2efea3fc7e7b16eaeb0e32fadd3
+      size: 32005142
+  train:
+    cmd: ./scripts/run_training.sh python src/models/experiment_sweep.py 
+      --dvc-repro --experiment-name wiki-kmeans-dvc-repro
+    deps:
+    - path: data/embeddings/corpus_embeddings.npy
+      hash: md5
+      md5: 7a9b902e5203354a33f1b2a15f205b44
+      size: 88928384
+    - path: data/embeddings/metadata.parquet
+      hash: md5
+      md5: fb9ce2efea3fc7e7b16eaeb0e32fadd3
+      size: 32005142
+    - path: docker-compose.yml
+      hash: md5
+      md5: db2a389f5bad489cadd7863aca5af7cf
+      size: 2964
+    - path: docker/training/dockerfile
+      hash: md5
+      md5: 5821c71562ec1e891d707c311536694e
+      size: 158
+    - path: requirements.txt
+      hash: md5
+      md5: 5b153e45c0d7cc75da7330052cb08039
+      size: 383
+    - path: scripts/run_training.sh
+      hash: md5
+      md5: eb419730be6dbfeb3e4c6c37b75c38fc
+      size: 573
+      isexec: true
+    - path: src/models/experiment_sweep.py
+      hash: md5
+      md5: 78c3a0f4814a9121172dfe6023f36930
+      size: 14260
+    outs:
+    - path: models/kmeans/all-MiniLM-L6-v2/PCA64-KMeans-k50.joblib
+      hash: md5
+      md5: 06ddf2c88167ef883a7bfd9d18f481cf
+      size: 245111
+    - path: models/kmeans/all-MiniLM-L6-v2/PCA64-KMeans-k50_assignments.parquet
+      hash: md5
+      md5: c2ee166b965867c5e90d6b9f89e0631c
+      size: 32435677
+    - path: models/kmeans/all-MiniLM-L6-v2/metrics.json
+      hash: md5
+      md5: d11c23479f7bfc7c3c2cba98473e13f9
+      size: 289
+    - path: models/kmeans/all-MiniLM-L6-v2/pca_64.joblib
+      hash: md5
+      md5: 0b6cd7512957000cae4b1b2dfb0bced7
+      size: 101559

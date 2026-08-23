@@ -19,7 +19,6 @@ logging.basicConfig(
 )
 log = logging.getLogger(__name__)
 
-MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
 LOCAL_MODEL_PATH = "/models/all-MiniLM-L6-v2"
 INPUT_DIR = "/data/processed/wiki/title_summary"
 OUTPUT_DIR = "/data/embeddings"
@@ -37,9 +36,17 @@ def main():
     df = df[df["summary"].str.strip().astype(bool)].reset_index(drop=True)
     log.info("After cleanup: %d articles", len(df))
 
-    model_path = LOCAL_MODEL_PATH if os.path.isdir(LOCAL_MODEL_PATH) else MODEL_NAME
-    log.info("Loading SentenceTransformer: %s", model_path)
-    model = SentenceTransformer(model_path)
+    if not os.path.isdir(LOCAL_MODEL_PATH):
+        raise FileNotFoundError(
+            f"Local embedding model not found: {LOCAL_MODEL_PATH}. "
+            "Restore the DVC-tracked model before generating embeddings."
+        )
+
+    log.info("Loading SentenceTransformer: %s", LOCAL_MODEL_PATH)
+    model = SentenceTransformer(
+        LOCAL_MODEL_PATH,
+        local_files_only=True,
+    )
     log.info("Embedding dimension: %d", model.get_sentence_embedding_dimension())
 
     summaries = df["summary"].tolist()
@@ -53,7 +60,9 @@ def main():
         normalize_embeddings=True,
     )
     elapsed = time.time() - start
-    log.info("Encoding done in %.1fs (%.0f articles/sec)", elapsed, len(summaries) / elapsed)
+    log.info(
+        "Encoding done in %.1fs (%.0f articles/sec)", elapsed, len(summaries) / elapsed
+    )
 
     emb_path = os.path.join(OUTPUT_DIR, "corpus_embeddings.npy")
     meta_path = os.path.join(OUTPUT_DIR, "metadata.parquet")

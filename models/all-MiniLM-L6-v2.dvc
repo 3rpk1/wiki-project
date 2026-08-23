@@ -1,6 +1,6 @@
 outs:
-- md5: 6078d22d135b4e0eeef667ba76f0a33c.dir
-  size: 91821628
+- md5: bdacf688bf04e25f2b9b0f8933fcf867.dir
+  size: 91578415
   nfiles: 11
   hash: md5
   path: all-MiniLM-L6-v2

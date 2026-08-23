@@ -46,7 +46,10 @@ log = logging.getLogger(__name__)
 EMBEDDINGS_PATH = "/data/embeddings/corpus_embeddings.npy"
 METADATA_PATH = "/data/embeddings/metadata.parquet"
 OUTPUT_DIR = "/models/kmeans"
-EXPERIMENT_NAME = "wiki-kmeans-clustering"
+EXPERIMENT_NAMES = {
+    "all-MiniLM-L6-v2": "wiki-kmeans-allMiniLM-v2",
+    "paraphrase-MiniLM-L6-v2": "wiki-kmeans-paraphrase-v2",
+}
 SILHOUETTE_SAMPLE = 20_000
 
 
@@ -78,21 +81,50 @@ def compute_metrics(embeddings, labels, model, train_time):
     }
 
 
-def save_and_log(model, labels, metadata, run_name, params):
-    """Save model + assignments and log to MLflow."""
-    model_path = os.path.join(OUTPUT_DIR, f"{run_name}.joblib")
+def save_and_log(
+    model,
+    labels,
+    metadata,
+    run_name,
+    params,
+    preprocessing_artifact=None,
+):
+    """Save model artifacts locally and log them to the active MLflow run."""
+    emb_model = params.get("embedding_model", "unknown")
+    model_output_dir = os.path.join(OUTPUT_DIR, emb_model)
+    os.makedirs(model_output_dir, exist_ok=True)
+
+    model_path = os.path.join(model_output_dir, f"{run_name}.joblib")
     dump(model, model_path)
-    mlflow.log_artifact(model_path)
+    mlflow.log_artifact(model_path, artifact_path="model")
 
     assignments = metadata.copy()
     assignments["cluster"] = labels
-    assign_path = os.path.join(OUTPUT_DIR, f"{run_name}_assignments.parquet")
+    assign_path = os.path.join(
+        model_output_dir,
+        f"{run_name}_assignments.parquet",
+    )
     assignments.to_parquet(assign_path, index=False)
-    mlflow.log_artifact(assign_path)
+    mlflow.log_artifact(assign_path, artifact_path="assignments")
+
+    if preprocessing_artifact is not None:
+        mlflow.log_artifact(
+            preprocessing_artifact,
+            artifact_path="preprocessing",
+        )
+
+    return model_path, assign_path
 
 
-def run_experiment(name, model, embeddings, metadata, extra_params=None):
-    """Train a model, log everything to MLflow."""
+def run_experiment(
+    name,
+    model,
+    embeddings,
+    metadata,
+    extra_params=None,
+    preprocessing_artifact=None,
+):
+    """Train a model, log metrics and artifacts to MLflow."""
     params = extra_params or {}
 
     with mlflow.start_run(run_name=name):
@@ -105,9 +137,9 @@ def run_experiment(name, model, embeddings, metadata, extra_params=None):
             mlflow.log_param(k, v)
 
         # Train
-        log.info('=' * 60)
-        log.info('  %s', name)
-        log.info('=' * 60)
+        log.info("=" * 60)
+        log.info("  %s", name)
+        log.info("=" * 60)
 
         start = time.time()
         model.fit(embeddings)
@@ -124,8 +156,15 @@ def run_experiment(name, model, embeddings, metadata, extra_params=None):
         for metric_name, val in metrics.items():
             log.info("  %s: %s", metric_name, val)
 
-        # Save
-        save_and_log(model, labels, metadata, name, params)
+        # Save locally and log artifacts to MLflow.
+        save_and_log(
+            model,
+            labels,
+            metadata,
+            name,
+            params,
+            preprocessing_artifact=preprocessing_artifact,
+        )
 
         log.info("  Logged to MLflow")
 
@@ -135,14 +174,24 @@ def run_experiment(name, model, embeddings, metadata, extra_params=None):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--quick", action="store_true", help="Run a smaller subset")
-    parser.add_argument("--embeddings-dir", default=None,
-                        help="Path to embeddings directory (default: /data/embeddings)")
-    parser.add_argument("--experiment-name", default=None,
-                        help="MLflow experiment name (default: wiki-kmeans-clustering)")
+    parser.add_argument(
+        "--dvc-repro",
+        action="store_true",
+        help="Run one deterministic PCA64 + KMeans(k=50) configuration for DVC",
+    )
+    parser.add_argument(
+        "--embeddings-dir",
+        default=None,
+        help="Path to embeddings directory (default: /data/embeddings)",
+    )
+    parser.add_argument(
+        "--experiment-name",
+        default=None,
+        help="Override the MLflow experiment name",
+    )
     args = parser.parse_args()
 
     emb_dir = args.embeddings_dir or os.path.dirname(EMBEDDINGS_PATH)
-    exp_name = args.experiment_name or EXPERIMENT_NAME
     emb_path = os.path.join(emb_dir, "corpus_embeddings.npy")
     meta_path = os.path.join(emb_dir, "metadata.parquet")
 
@@ -152,6 +201,8 @@ def main():
     else:
         emb_model_tag = "all-MiniLM-L6-v2"
 
+    exp_name = args.experiment_name or EXPERIMENT_NAMES[emb_model_tag]
+
     # -- Load data -----------------------------------------------
     log.info("Loading embeddings from %s", emb_dir)
     embeddings = np.load(emb_path)
@@ -159,11 +210,84 @@ def main():
     log.info("Shape: %s", embeddings.shape)
     log.info("Embedding model: %s", emb_model_tag)
 
-    os.makedirs(OUTPUT_DIR, exist_ok=True)
+    model_output_dir = os.path.join(OUTPUT_DIR, emb_model_tag)
+    os.makedirs(model_output_dir, exist_ok=True)
+    log.info("Model output directory: %s", model_output_dir)
+
     mlflow.set_experiment(exp_name)
 
     results = []
     base = {"embedding_model": emb_model_tag}
+
+    # -------------------------------------------------------------
+    # DVC reproducibility mode -- exactly one deterministic run
+    # -------------------------------------------------------------
+    if args.dvc_repro:
+        n_components = 64
+        k = 50
+
+        log.info("DVC reproducibility mode")
+        log.info("Applying PCA (384 -> %d)", n_components)
+
+        pca = PCA(n_components=n_components, random_state=42)
+        embeddings_pca = pca.fit_transform(embeddings)
+        variance_retained = float(pca.explained_variance_ratio_.sum())
+
+        log.info("Variance retained: %.4f", variance_retained)
+
+        pca_path = os.path.join(
+            model_output_dir,
+            f"pca_{n_components}.joblib",
+        )
+        dump(pca, pca_path)
+
+        metrics = run_experiment(
+            f"PCA{n_components}-KMeans-k{k}",
+            KMeans(
+                n_clusters=k,
+                random_state=42,
+                n_init=10,
+                max_iter=300,
+            ),
+            embeddings_pca,
+            metadata,
+            {
+                **base,
+                "pca_components": n_components,
+                "pca_model_path": os.path.basename(pca_path),
+                "variance_retained": round(variance_retained, 4),
+                "n_init": 10,
+                "max_iter": 300,
+                "variant": "PCA+KMeans",
+                "purpose": "dvc_repro",
+            },
+            preprocessing_artifact=pca_path,
+        )
+
+        metrics_out = {
+            "best_algorithm": "PCA+KMeans",
+            "best_k": k,
+            "silhouette_score": round(metrics["silhouette_score"], 4),
+            "davies_bouldin_score": round(metrics["davies_bouldin_score"], 4),
+            "calinski_harabasz_score": round(metrics["calinski_harabasz_score"], 4),
+            "training_time_sec": round(metrics["training_time_sec"], 1),
+            "total_experiments": 1,
+            "purpose": "dvc_repro",
+            "pca_components": n_components,
+            "variance_retained": round(variance_retained, 4),
+        }
+
+        metrics_path = os.path.join(
+            model_output_dir,
+            "metrics.json",
+        )
+
+        with open(metrics_path, "w") as f:
+            json.dump(metrics_out, f, indent=2)
+
+        log.info("DVC reproducibility run complete")
+        log.info("Metrics saved: %s", metrics_path)
+        return
 
     # -------------------------------------------------------------
     # 1. KMeans -- sweep k values
@@ -173,7 +297,8 @@ def main():
         m = run_experiment(
             f"KMeans-k{k}",
             KMeans(n_clusters=k, random_state=42, n_init=10, max_iter=300),
-            embeddings, metadata,
+            embeddings,
+            metadata,
             {**base, "n_init": 10, "max_iter": 300},
         )
         results.append(("KMeans", k, m))
@@ -185,7 +310,8 @@ def main():
         m = run_experiment(
             f"KMeans-k50-ninit{n_init}",
             KMeans(n_clusters=50, random_state=42, n_init=n_init, max_iter=300),
-            embeddings, metadata,
+            embeddings,
+            metadata,
             {**base, "n_init": n_init, "max_iter": 300},
         )
         results.append(("KMeans-ninit", n_init, m))
@@ -199,22 +325,33 @@ def main():
             m = run_experiment(
                 f"MiniBatch-k{k}-bs{bs}",
                 MiniBatchKMeans(
-                    n_clusters=k, random_state=42,
-                    batch_size=bs, n_init=10, max_iter=300,
+                    n_clusters=k,
+                    random_state=42,
+                    batch_size=bs,
+                    n_init=10,
+                    max_iter=300,
                 ),
-                embeddings, metadata,
-                {**base, "batch_size": bs, "n_init": 10, "max_iter": 300, "variant": "MiniBatchKMeans"},
+                embeddings,
+                metadata,
+                {
+                    **base,
+                    "batch_size": bs,
+                    "n_init": 10,
+                    "max_iter": 300,
+                    "variant": "MiniBatchKMeans",
+                },
             )
             results.append(("MiniBatch", k, m))
 
     # -------------------------------------------------------------
     # 4. BisectingKMeans -- hierarchical variant
     # -------------------------------------------------------------
-    for k in ([50, 80] if not args.quick else [50]):
+    for k in [50, 80] if not args.quick else [50]:
         m = run_experiment(
             f"Bisecting-k{k}",
             BisectingKMeans(n_clusters=k, random_state=42, n_init=10),
-            embeddings, metadata,
+            embeddings,
+            metadata,
             {**base, "variant": "BisectingKMeans", "n_init": 10},
         )
         results.append(("Bisecting", k, m))
@@ -222,23 +359,26 @@ def main():
     # -------------------------------------------------------------
     # 5. PCA + KMeans -- reduce dimensionality first
     # -------------------------------------------------------------
-    for n_components in ([64, 128] if not args.quick else [128]):
-        log.info('Applying PCA (384 -> %d)', n_components)
+    for n_components in [64, 128] if not args.quick else [64]:
+        log.info("Applying PCA (384 -> %d)", n_components)
         pca = PCA(n_components=n_components, random_state=42)
         embeddings_pca = pca.fit_transform(embeddings)
         variance_retained = float(pca.explained_variance_ratio_.sum())
         log.info("Variance retained: %.4f", variance_retained)
 
-        # Save PCA model (tagged by embedding model to avoid overwrites)
-        tag = emb_model_tag.replace("-", "_")
-        pca_path = os.path.join(OUTPUT_DIR, f"pca_{n_components}_{tag}.joblib")
+        # Save PCA model inside the embedding-model-specific directory.
+        pca_path = os.path.join(
+            model_output_dir,
+            f"pca_{n_components}.joblib",
+        )
         dump(pca, pca_path)
 
         for k in [50, 80]:
             m = run_experiment(
                 f"PCA{n_components}-KMeans-k{k}",
                 KMeans(n_clusters=k, random_state=42, n_init=10, max_iter=300),
-                embeddings_pca, metadata,
+                embeddings_pca,
+                metadata,
                 {
                     **base,
                     "pca_components": n_components,
@@ -248,19 +388,20 @@ def main():
                     "max_iter": 300,
                     "variant": "PCA+KMeans",
                 },
+                preprocessing_artifact=pca_path,
             )
             results.append(("PCA+KMeans", k, m))
 
     # -- Summary -------------------------------------------------
-    log.info('=' * 60)
+    log.info("=" * 60)
     log.info("EXPERIMENT SWEEP COMPLETE -- %d runs", len(results))
-    log.info('=' * 60)
+    log.info("=" * 60)
 
     best = max(results, key=lambda x: x[2]["silhouette_score"])
     log.info("Best: %s k=%s", best[0], best[1])
-    log.info("  silhouette: %.4f", best[2]['silhouette_score'])
-    log.info("  davies_bouldin: %.4f", best[2]['davies_bouldin_score'])
-    log.info("  training_time: %.1fs", best[2]['training_time_sec'])
+    log.info("  silhouette: %.4f", best[2]["silhouette_score"])
+    log.info("  davies_bouldin: %.4f", best[2]["davies_bouldin_score"])
+    log.info("  training_time: %.1fs", best[2]["training_time_sec"])
     log.info("View all runs at MLflow UI")
 
     # save best model metrics for dvc
@@ -273,7 +414,7 @@ def main():
         "training_time_sec": round(best[2]["training_time_sec"], 1),
         "total_experiments": len(results),
     }
-    metrics_path = os.path.join(OUTPUT_DIR, "metrics.json")
+    metrics_path = os.path.join(model_output_dir, "metrics.json")
     with open(metrics_path, "w") as f:
         json.dump(metrics_out, f, indent=2)
     log.info("Metrics saved: %s", metrics_path)

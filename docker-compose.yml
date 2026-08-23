@@ -9,6 +9,7 @@ services:
 
     ports:
       - "15002:15002"
+      - "4040:4040"
 
     volumes:
       - ./data:/data:z
@@ -32,6 +33,15 @@ services:
       - ./airflow/dags:/opt/airflow/dags:z
       - ./data:/data:z
       - ./spark/jobs:/opt/spark/jobs:z
+      - /var/run/docker.sock:/var/run/docker.sock
+
+    group_add:
+      - "971"
+
+    # Airflow intentionally orchestrates sibling Docker containers.
+    # Required on SELinux hosts for access to the mounted Docker socket.
+    security_opt:
+      - label=disable
 
     environment:
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"
@@ -57,7 +67,7 @@ services:
       --host 0.0.0.0
       --port 5000
       --backend-store-uri sqlite:///mlflow/mlflow.db
-      --default-artifact-root /mlflow/artifacts
+      --artifacts-destination /mlflow/artifacts
 
 
   training:

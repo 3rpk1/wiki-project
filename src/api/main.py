@@ -440,21 +440,29 @@ def search():
 
     log.info("Search query: %s (top_k=%d)", query, top_k)
 
-    query_vec = embedder.encode([query], normalize_embeddings=True)
+    query_raw = embedder.encode([query], normalize_embeddings=True)
+    query_routing = query_raw
 
     if pca_model is not None:
-        query_vec = pca_model.transform(query_vec)
+        query_routing = pca_model.transform(query_routing)
 
     n_search_clusters = min(3, kmeans.n_clusters)
-    distances = kmeans.transform(query_vec)[0]
+    distances = kmeans.transform(query_routing)[0]
     nearest_clusters = np.argsort(distances)[:n_search_clusters]
     primary_cluster = int(nearest_clusters[0])
 
     cluster_mask = np.isin(kmeans.labels_, nearest_clusters)
     cluster_indices = np.where(cluster_mask)[0]
-    cluster_embeddings = corpus_embeddings[cluster_indices]
 
-    similarities = cosine_similarity(query_vec, cluster_embeddings)[0]
+    # PCA + KMeans is used only for candidate routing.
+    # Final semantic ranking is performed in the original 384-D
+    # SentenceTransformer embedding space.
+    cluster_embeddings = raw_embeddings[cluster_indices]
+
+    # Query and corpus embeddings are unit-normalized.
+    # Therefore dot product is exactly cosine similarity and avoids
+    # recomputing vector norms for every candidate on every request.
+    similarities = cluster_embeddings @ query_raw[0]
     top_local = np.argsort(similarities)[::-1][:top_k]
 
     results = []
