@@ -66,3 +66,6 @@ mlartifacts/
 # MLflow local
 mlruns/
 mlartifacts/
+
+# Report
+report/
