@@ -13,6 +13,7 @@ Side note: The project is similar to a problem definition in our domain (aerospa
 **Apache Airflow:** 
 
 docker logs wiki-airflow 2>&1 | grep -A 5 -B 5 "password"
+docker exec wiki-airflow cat /opt/airflow/standalone_admin_password.txt
 
 Airflow data processing dag can be started with this command: 
 

@@ -57,7 +57,7 @@ services:
     container_name: wiki-mlflow
 
     ports:
-      - "5000:5000"
+      - "4999:4999"
 
     volumes:
       - mlflow-data:/mlflow
@@ -65,7 +65,7 @@ services:
     command: >
       mlflow server
       --host 0.0.0.0
-      --port 5000
+      --port 4999
       --backend-store-uri sqlite:///mlflow/mlflow.db
       --artifacts-destination /mlflow/artifacts
 
@@ -86,7 +86,7 @@ services:
       - ./src:/app/src:z
 
     environment:
-      MLFLOW_TRACKING_URI: http://mlflow:5000
+      MLFLOW_TRACKING_URI: http://mlflow:4999
       GIT_PYTHON_REFRESH: quiet
 
     # Container stays idle; you exec into it to run scripts
@@ -112,7 +112,7 @@ services:
       - ./src:/app/src:z
 
     environment:
-      MLFLOW_TRACKING_URI: http://mlflow:5000
+      MLFLOW_TRACKING_URI: http://mlflow:4999
       GIT_PYTHON_REFRESH: quiet
 
     command: gunicorn --bind 0.0.0.0:5001 --workers 1 --timeout 120 src.api.main:app
